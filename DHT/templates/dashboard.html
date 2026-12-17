@@ -8,6 +8,14 @@
   <span id="etat-esp" class="badge" style="background: var(--gris)">Chargement...</span>
   <span class="age">Dernière réception : <b id="heure-reception">--</b></span>
 </div>
+<!-- Aide affichée seulement si aucune mesure récente n'arrive -->
+<div id="aide-esp" class="erreur" style="display: none; margin-bottom: 20px;">
+  Aucune mesure récente de l'ESP. Vérifiez que :
+  1) Mosquitto est lancé sur le PC ;
+  2) <code>python manage.py mqtt_subscriber</code> tourne dans un <b>deuxième terminal</b>
+     (à côté de <code>runserver</code>) et affiche « Mesure enregistrée » ;
+  3) l'ESP est alimenté et publie sur <code>sensors/esp8266-001/dht11</code>.
+</div>
 
 <!-- Compteurs (mission 4) -->
 <div class="compteurs">
@@ -146,6 +154,7 @@
     const badge = document.getElementById("etat-esp");
     badge.textContent = ETATS[d.etat][0];
     badge.style.background = ETATS[d.etat][1];
+    document.getElementById("aide-esp").style.display = d.etat === "connecte" ? "none" : "block";
     document.getElementById("heure-reception").textContent =
       d.derniere_reception ? d.derniere_reception + " (il y a " + d.age_secondes + " s)" : "--";
 

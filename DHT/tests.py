@@ -295,3 +295,28 @@ class MesuresEspTests(TestCase):
         r = self.client.get("/")
         self.assertEqual(r.status_code, 200)
         self.assertNotContains(r, "LED")
+
+
+class PromotionCeoTests(TestCase):
+    def test_promouvoir_compte_existant(self):
+        # Cas réel : un superutilisateur créé avec createsuperuser, sans profil
+        u = User.objects.create_superuser("abdellah", password="motdepasse123")
+        self.client.login(username="abdellah", password="motdepasse123")
+        r = self.client.get("/")
+        self.assertContains(r, "python manage.py creer_ceo")      # explication affichée
+        self.assertContains(self.client.get("/comptes/"), "creer_ceo", status_code=403)
+
+        with patch("builtins.input", return_value="o"):
+            call_command("creer_ceo", username="abdellah", telephone="0687654321", stdout=StringIO())
+        self.assertEqual(Operateur.objects.get(user=u).role, "CEO")
+        u.refresh_from_db()
+        self.assertTrue(u.check_password("motdepasse123"))         # mot de passe inchangé
+        self.assertEqual(self.client.get("/comptes/").status_code, 200)
+        self.assertContains(self.client.get("/"), 'href="/comptes/"')  # menu Comptes visible
+
+    def test_promotion_annulee(self):
+        u = User.objects.create_user("tech", password="motdepasse123")
+        Operateur.objects.create(user=u, role="TECH", telephone="0")
+        with patch("builtins.input", return_value="n"), self.assertRaises(CommandError):
+            call_command("creer_ceo", username="tech", telephone="0", stdout=StringIO())
+        self.assertEqual(Operateur.objects.get(user=u).role, "TECH")
