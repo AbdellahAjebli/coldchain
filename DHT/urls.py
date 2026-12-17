@@ -3,6 +3,7 @@ from django.urls import path
 
 from . import views
 from .api import Dhtviews, Dlist
+from .forms import ConnexionForm
 
 urlpatterns = [
     # Pages
@@ -12,10 +13,17 @@ urlpatterns = [
     path("graph/hum/", views.graph_hum, name="graph_hum"),
     path("incidents/", views.incidents, name="incidents"),
     path("incidents/<int:pk>/ack/", views.acquitter, name="ack"),
-    path("led/<str:etat>/", views.led, name="led"),
+    path("live/", views.live_json, name="live"),
+
+    # Gestion des comptes (administrateur uniquement)
+    path("comptes/", views.comptes, name="comptes"),
+    path("comptes/nouveau/", views.creer_compte, name="creer_compte"),
+    path("comptes/<int:pk>/", views.modifier_compte, name="modifier_compte"),
+    path("comptes/<int:pk>/activer/", views.activer_compte, name="activer_compte"),
 
     # Connexion / déconnexion
-    path("login/", auth_views.LoginView.as_view(template_name="login.html"), name="login"),
+    path("login/", auth_views.LoginView.as_view(template_name="login.html",
+                                                    authentication_form=ConnexionForm), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
 
     # API REST

@@ -147,4 +147,6 @@ LOGOUT_REDIRECT_URL = "login"
 MQTT_HOST = os.getenv("MQTT_HOST", "127.0.0.1")
 MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
 MQTT_TOPIC_DHT = "sensors/+/dht11"
-MQTT_TOPIC_LED = "devices/esp8266-001/cmd/led"
+
+# Au-delà de ce délai (en secondes) sans mesure, le dashboard affiche "données anciennes"
+ESP_DELAI_HORS_LIGNE = int(os.getenv("ESP_DELAI_HORS_LIGNE", "60"))

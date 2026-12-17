@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block titre %}Gestion des comptes{% endblock %}
+{% block contenu %}
+<h1>Gestion des comptes</h1>
+<p><a href="{% url 'creer_compte' %}"><button>+ Nouveau compte</button></a></p>
+
+<div class="carte">
+<table>
+  <tr><th>Utilisateur</th><th>Nom</th><th>Rôle</th><th>Téléphone</th><th>État</th><th>Actions</th></tr>
+  {% for u in utilisateurs %}
+  <tr>
+    <td>{{ u.username }}</td>
+    <td>{{ u.first_name }} {{ u.last_name }}</td>
+    <td>
+      {% if u.is_staff or u.is_superuser %}<b>Administrateur</b>
+      {% elif u.profil %}{{ u.profil.role }}
+      {% else %}<span class="non">Aucun profil</span>{% endif %}
+    </td>
+    <td>{{ u.profil.telephone|default:"" }}</td>
+    <td>
+      {% if u.is_active %}<span class="badge vert-bg">Actif</span>
+      {% else %}<span class="badge rouge-bg">Désactivé</span>{% endif %}
+    </td>
+    <td>
+      {% if not u.is_staff and not u.is_superuser %}
+        <a href="{% url 'modifier_compte' u.pk %}">Modifier</a>
+        <form method="post" action="{% url 'activer_compte' u.pk %}" style="display:inline">
+          {% csrf_token %}
+          {% if u.is_active %}<button class="btn-rouge">Désactiver</button>
+          {% else %}<button class="btn-vert">Activer</button>{% endif %}
+        </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+</div>
+{% endblock %}

@@ -1,7 +1,13 @@
 {% extends "base.html" %}
 {% block titre %}Dashboard Cold Chain{% endblock %}
-{% block head %}<meta http-equiv="refresh" content="60">{% endblock %}
 {% block contenu %}
+
+<!-- État de la connexion de l'ESP (mis à jour par le JavaScript en bas de page) -->
+<div class="carte" style="margin-bottom: 20px; display: flex; gap: 16px; align-items: center;">
+  <b>Capteur ESP :</b>
+  <span id="etat-esp" class="badge" style="background: var(--gris)">Chargement...</span>
+  <span class="age">Dernière réception : <b id="heure-reception">--</b></span>
+</div>
 
 <!-- Compteurs (mission 4) -->
 <div class="compteurs">
@@ -13,28 +19,18 @@
 <div class="grille">
   <!-- Carte température : bord vert si normale, rouge sinon -->
   {% if derniere_temp and derniere_temp.temperature >= 2 and derniere_temp.temperature <= 8 %}
-  <div class="carte bord-vert">
+  <div class="carte bord-vert" id="carte-temp">
   {% else %}
-  <div class="carte bord-rouge">
+  <div class="carte bord-rouge" id="carte-temp">
   {% endif %}
     <h3>Température <a href="{% url 'graph_temp' %}" title="Voir le graphe">📈</a></h3>
-    {% if derniere_temp %}
-      <div class="valeur">{{ derniere_temp.temperature }} °C</div>
-      <div class="age">il y a {{ derniere_temp.date|timesince }}</div>
-    {% else %}
-      <div class="valeur">--</div>
-    {% endif %}
+    <div class="valeur"><span id="valeur-temp">{% if derniere_temp %}{{ derniere_temp.temperature }}{% else %}--{% endif %}</span> °C</div>
   </div>
 
   <!-- Carte humidité -->
   <div class="carte bord-bleu">
     <h3>Humidité <a href="{% url 'graph_hum' %}" title="Voir le graphe">📈</a></h3>
-    {% if derniere_hum %}
-      <div class="valeur">{{ derniere_hum.humidity }} %</div>
-      <div class="age">il y a {{ derniere_hum.date|timesince }}</div>
-    {% else %}
-      <div class="valeur">--</div>
-    {% endif %}
+    <div class="valeur"><span id="valeur-hum">{% if derniere_hum %}{{ derniere_hum.humidity }}{% else %}--{% endif %}</span> %</div>
   </div>
 
   <!-- Gestion de l'incident en cours -->
@@ -75,7 +71,8 @@
   <div class="carte">
     <h3>Dernières mesures</h3>
     <table>
-      <tr><th>Date</th><th>Temp</th><th>Hum</th></tr>
+      <thead><tr><th>Date</th><th>Temp</th><th>Hum</th></tr></thead>
+      <tbody id="tableau-mesures">
       {% for m in mesures %}
         <tr>
           <td>{{ m.date|date:"d/m H:i" }}</td>
@@ -85,26 +82,18 @@
       {% empty %}
         <tr><td colspan="3">Aucune mesure</td></tr>
       {% endfor %}
+      </tbody>
     </table>
   </div>
 </div>
 
-<!-- Commande de la LED par MQTT (ancien projet IOT_MQTT) -->
-<div class="carte" style="margin-top: 20px;">
-  <h3>Commande LED (MQTT)</h3>
-  <form method="post" action="{% url 'led' 'ON' %}" style="display:inline">
-    {% csrf_token %}<button class="btn-vert">LED ON</button>
-  </form>
-  <form method="post" action="{% url 'led' 'OFF' %}" style="display:inline">
-    {% csrf_token %}<button class="btn-rouge">LED OFF</button>
-  </form>
-</div>
-
 {{ graphe|json_script:"donnees" }}
+{{ incident.id|default_if_none:""|json_script:"incident-page" }}
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
+  // ---- Graphe initial (données envoyées par Django) ----
   const donnees = JSON.parse(document.getElementById("donnees").textContent);
-  new Chart(document.getElementById("graphe"), {
+  const graphe = new Chart(document.getElementById("graphe"), {
     type: "line",
     data: {
       labels: donnees.map(d => d.date),
@@ -118,5 +107,69 @@
       }]
     }
   });
+
+  // Incident affiché au chargement de la page ("" si aucun)
+  const incidentPage = JSON.parse(document.getElementById("incident-page").textContent) || null;
+
+  // Texte et couleur du badge selon l'état renvoyé par /live/
+  const ETATS = {
+    connecte: ["Connecté (réception récente)", "var(--vert)"],
+    ancienne: ["Données anciennes", "var(--orange)"],
+    aucune:   ["Aucune donnée reçue", "var(--rouge)"]
+  };
+
+  function afficher(v) {
+    return v === null ? "null" : v;
+  }
+
+  // ---- Actualisation automatique toutes les 3 secondes ----
+  async function actualiser() {
+    let d;
+    try {
+      const reponse = await fetch("{% url 'live' %}");
+      if (!reponse.ok) throw new Error(reponse.status);
+      d = await reponse.json();
+    } catch (e) {
+      const badge = document.getElementById("etat-esp");
+      badge.textContent = "Serveur injoignable";
+      badge.style.background = "var(--rouge)";
+      return;
+    }
+
+    // Si un incident s'ouvre ou se ferme, on recharge la page pour la carte "Gestion incident"
+    if (d.incident_id !== incidentPage) {
+      location.reload();
+      return;
+    }
+
+    // Badge de connexion
+    const badge = document.getElementById("etat-esp");
+    badge.textContent = ETATS[d.etat][0];
+    badge.style.background = ETATS[d.etat][1];
+    document.getElementById("heure-reception").textContent =
+      d.derniere_reception ? d.derniere_reception + " (il y a " + d.age_secondes + " s)" : "--";
+
+    // Cartes température et humidité
+    document.getElementById("valeur-temp").textContent = d.temperature ?? "--";
+    document.getElementById("valeur-hum").textContent = d.humidity ?? "--";
+    const normale = d.temperature !== null && d.temperature >= 2 && d.temperature <= 8;
+    document.getElementById("carte-temp").className = "carte " + (normale ? "bord-vert" : "bord-rouge");
+
+    // Tableau des dernières mesures
+    const lignes = d.mesures.map(m =>
+      "<tr><td>" + m.date + "</td><td>" + afficher(m.temperature) + " °C</td><td>" +
+      afficher(m.humidity) + " %</td></tr>");
+    document.getElementById("tableau-mesures").innerHTML =
+      lignes.join("") || '<tr><td colspan="3">Aucune mesure</td></tr>';
+
+    // Graphe (de la plus ancienne à la plus récente)
+    const ordre = d.mesures.slice().reverse();
+    graphe.data.labels = ordre.map(m => m.date.slice(-8, -3));  // HH:MM
+    graphe.data.datasets[0].data = ordre.map(m => m.temperature);
+    graphe.update("none");
+  }
+
+  actualiser();
+  setInterval(actualiser, 3000);
 </script>
 {% endblock %}

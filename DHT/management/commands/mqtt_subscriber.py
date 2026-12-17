@@ -1,7 +1,11 @@
 """Reçoit les mesures du DHT11 par MQTT (ancien projet IOT_MQTT).
 
-Lancement :  python manage.py mqtt_subscriber
+Lancement (dans un terminal séparé du serveur) :  python manage.py mqtt_subscriber
 Message attendu sur sensors/<id>/dht11 : {"temperature": 5.2, "humidity": 60}
+
+Ce script ne fait que RECEVOIR les mesures : il ne commande aucune LED.
+Il n'est pas démarré par runserver : on le lance une seule fois, à la main.
+(Deux subscribers avec le même client_id se déconnecteraient l'un l'autre.)
 """
 import json
 
