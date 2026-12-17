@@ -17,13 +17,20 @@ python -m pip install -r requirements.txt
 python manage.py migrate
 ```
 
-### 2. Créer l'administrateur
+### 2. Créer le CEO (une seule fois)
+
+Le **CEO** est l'administrateur de l'application : c'est lui qui crée et gère les comptes TECH et MANAGER.
+Il n'y a qu'**un seul CEO** (contrainte `un_seul_ceo` en base de données).
 
 ```
-python manage.py createsuperuser
+python manage.py creer_ceo
 ```
 
-Ce compte (superutilisateur) est le seul qui voit le menu **Comptes**.
+La commande demande le nom d'utilisateur, le téléphone et le mot de passe (tapé au clavier, jamais écrit dans le code).
+Le compte CEO n'est **pas** superutilisateur : ses droits viennent de son rôle CEO.
+Si un CEO existe déjà, la commande refuse d'en créer un deuxième.
+
+`createsuperuser` reste possible pour l'interface technique `/admin/` de Django, mais un superutilisateur sans rôle CEO n'a pas accès à la page **Comptes**.
 
 ### 3. Lancer le serveur
 
@@ -38,23 +45,31 @@ set DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,192.168.1.20
 python manage.py runserver 0.0.0.0:8000
 ```
 
-### 4. Créer les comptes opérateurs
+### 4. Créer les comptes TECH et MANAGER
 
-Se connecter avec l'administrateur sur `http://localhost:8000/login/`, puis menu **Comptes** → **+ Nouveau compte** :
-nom d'utilisateur, mot de passe, prénom/nom, rôle (**TECH**, **MANAGER** ou **CEO**) et téléphone.
-Le profil `Operateur` est créé automatiquement avec le rôle choisi.
+Se connecter avec le CEO sur `http://localhost:8000/login/`, puis menu **Comptes** → **+ Nouveau compte** :
+nom d'utilisateur, mot de passe, prénom/nom, rôle (**TECH** ou **MANAGER**) et téléphone.
+Le profil `Operateur` est créé automatiquement avec le rôle choisi. Il n'y a pas d'inscription publique.
 
-- Le modèle garde la contrainte `role unique` : **un seul compte par rôle**. Si le rôle est déjà pris, le formulaire affiche une erreur.
-- **Modifier** permet de changer le nom, le rôle, le téléphone ou le mot de passe (laisser vide pour le garder).
+- **Plusieurs** comptes TECH et MANAGER sont autorisés. Le rôle CEO n'est pas proposé dans le formulaire.
+- **Modifier** permet de changer le nom, le rôle (TECH ↔ MANAGER), le téléphone ou le mot de passe (laisser vide pour le garder).
 - **Désactiver / Activer** bloque ou rétablit la connexion. Un compte désactivé voit « Votre compte est désactivé » sur la page de connexion.
-- Un utilisateur connecté sans profil `Operateur` voit un message lui demandant de contacter l'administrateur (page incidents).
-- Un utilisateur ordinaire qui ouvre `/comptes/` reçoit « Accès refusé » (403).
+- Le compte CEO ne peut être ni modifié ni désactivé depuis cette page.
+- Un TECH ou un MANAGER qui ouvre `/comptes/` reçoit « Accès refusé » (403), et le menu **Comptes** n'apparaît pas pour lui.
+- Un utilisateur connecté sans profil `Operateur` voit un message lui demandant de contacter le CEO (page incidents).
+
+Chaque utilisateur se connecte ensuite sur `/login/` avec l'identifiant et le mot de passe donnés par le CEO.
+
+**Acquittements** : TECH = ACK1, MANAGER = ACK2, CEO = ACK3. Les trois sont indépendants et un ACK ne clôture jamais l'incident.
+Avec plusieurs TECH (ou MANAGER), l'ACK est celui du **rôle** : le premier TECH qui acquitte remplit ACK1/message1, un autre TECH reçoit ensuite « déjà acquitté par votre rôle ».
 
 ### 5. Recevoir les mesures de l'ESP
 
-Le dépôt ne contient pas le code Arduino : le serveur accepte donc les **deux** modes déjà présents dans le projet.
+Le code Arduino n'est pas dans le dépôt. Le moniteur série de l'ESP (NodeMCU) montre qu'il **publie en MQTT** sur
+`sensors/esp8266-001/dht11` toutes les 5 secondes, avec `{"temperature":12.8,"humidity":59.2}`.
+C'est donc le mode **b) MQTT** ci-dessous qu'il faut utiliser. Le mode HTTP reste disponible.
 
-**a) HTTP (mode principal, rien d'autre à lancer)** — l'ESP envoie :
+**a) HTTP** — si un ESP envoie en HTTP :
 
 ```
 POST http://<IP_DU_PC>:8000/api/post        (ou l'ancienne route /post/)
@@ -69,7 +84,7 @@ Réponse attendue : `201 Created`. Test sans ESP (PowerShell) :
 curl.exe -X POST http://127.0.0.1:8000/api/post -H "Content-Type: application/json" -d "{\"temperature\": 5.2, \"humidity\": 60}"
 ```
 
-**b) MQTT (seulement si l'ESP publie en MQTT)** — démarrer Mosquitto, puis **dans un second terminal**, une seule fois :
+**b) MQTT (mode utilisé par l'ESP)** — démarrer Mosquitto, puis **dans un second terminal**, une seule fois :
 
 ```
 python manage.py mqtt_subscriber
@@ -105,7 +120,7 @@ python manage.py test DHT
 | `/login/`, `/logout/` | Connexion / déconnexion |
 | `/latest/` | Dernière mesure en JSON (404 si aucune) |
 | `/live/` | Dernières valeurs + état de l'ESP en JSON (utilisé par le dashboard) |
-| `/comptes/` | Liste des comptes (administrateur uniquement) |
+| `/comptes/` | Liste des comptes (CEO uniquement) |
 | `/comptes/nouveau/` | Créer un compte + son profil Operateur |
 | `/comptes/<id>/` | Modifier un compte (rôle, mot de passe, actif) |
 | `/comptes/<id>/activer/` | Activer / désactiver un compte (POST) |
@@ -118,11 +133,13 @@ python manage.py test DHT
 
 ## Fichiers modifiés / ajoutés
 
-- `DHT/models.py` : `Dht11` (température/humidité peuvent être `null`), `Incident`, `Operateur`.
+- `DHT/models.py` : `Dht11` (température/humidité peuvent être `null`), `Incident`, `Operateur` (plusieurs TECH/MANAGER, un seul CEO).
 - `DHT/services.py` : `traiter_mesure()` ouvre, met à jour ou clôture l'incident (plage normale 2 à 8 °C).
 - `DHT/api.py` : `Dlist` protégée par `IsAuthenticated`, `Dhtviews.perform_create` appelle `traiter_mesure` dans une transaction. Les envois réels d'email/Telegram ont été retirés (règle du TP : pas de notifications réelles).
-- `DHT/views.py` : dashboard, latest_json, live_json, graph_temp, graph_hum, incidents, acquitter, gestion des comptes (comptes, creer_compte, modifier_compte, activer_compte).
-- `DHT/forms.py` : `ConnexionForm` (message « compte désactivé ») et `CompteForm` (création/modification d'un compte avec son rôle).
+- `DHT/views.py` : dashboard, latest_json, live_json, graph_temp, graph_hum, incidents, acquitter, gestion des comptes réservée au CEO (comptes, creer_compte, modifier_compte, activer_compte).
+- `DHT/migrations/0004_un_seul_ceo.py` : retire `unique=True` sur le rôle et ajoute la contrainte `un_seul_ceo` (index unique partiel : un seul CEO).
+- `DHT/management/commands/creer_ceo.py` : création sûre du premier CEO (mot de passe demandé au clavier).
+- `DHT/forms.py` : `ConnexionForm` (message « compte désactivé ») et `CompteForm` (création/modification d'un compte TECH ou MANAGER).
 - `DHT/templates/` : `base.html`, `login.html`, `dashboard.html`, `incidents.html`, `graph.html`, `comptes.html`, `compte_form.html`, `refuse.html`.
 - `DHT/management/commands/mqtt_subscriber.py` : repris de IOT_MQTT, il passe aussi par `traiter_mesure` (réception uniquement).
 - `DHT/tests.py` : tests de la séquence de validation, des ACK, des permissions, de la gestion des comptes et de la réception des mesures (HTTP et MQTT).
@@ -146,7 +163,7 @@ python manage.py test DHT
 Refrigerateur(id, nom, emplacement, temp_min, temp_max)
 Dht11(id, refrigerateur → Refrigerateur, temperature, humidity, date)
 Incident(id, refrigerateur → Refrigerateur, debut, fin, en_cours, temperature_min, temperature_max, duree)
-Operateur(id, user → User, role [sans unique], telephone, refrigerateurs ↔ Refrigerateur)
+Operateur(id, user → User, role [un seul CEO], telephone, refrigerateurs ↔ Refrigerateur)
 Acquittement(id, incident → Incident, operateur → Operateur, date, message)
         contrainte : unique (incident, operateur)
 ```
@@ -170,4 +187,4 @@ Séquence envoyée sur `/api/post` (quelques secondes entre chaque envoi) :
 
 Vérifié aussi : les trois comptes, les messages indépendants (ACK1/2/3), la déconnexion, le 403 pour un utilisateur sans profil, et les quatre missions. Les captures sont dans le dossier `captures/`.
 
-Limites : exercice local, un seul réfrigérateur, un compte par rôle, pas de concurrence ni de notifications Telegram réelles.
+Limites : exercice local, un seul réfrigérateur, un ACK par rôle (même avec plusieurs TECH/MANAGER), pas de concurrence ni de notifications Telegram réelles.

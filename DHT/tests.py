@@ -1,7 +1,11 @@
 """Tests de la partie C. Lancement : python manage.py test DHT"""
 from datetime import timedelta
+from io import StringIO
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.core.management import CommandError, call_command
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.utils import timezone
 
@@ -98,60 +102,94 @@ class ColdChainTests(TestCase):
 
 class GestionComptesTests(TestCase):
     def setUp(self):
-        self.admin = User.objects.create_superuser("admin", password="motdepasse123")
+        ceo = User.objects.create_user("ceo", password="motdepasse123")
+        Operateur.objects.create(user=ceo, role="CEO", telephone="0600000003")
         u = User.objects.create_user("tech", password="motdepasse123")
         Operateur.objects.create(user=u, role="TECH", telephone="0600000000")
+        u = User.objects.create_user("manager", password="motdepasse123")
+        Operateur.objects.create(user=u, role="MANAGER", telephone="0600000002")
 
     def nouveau_compte(self, **modif):
-        donnees = {"username": "manager", "first_name": "Sara", "last_name": "Alami",
-                   "password": "Frigo-2026!", "role": "MANAGER",
+        donnees = {"username": "tech2", "first_name": "Sara", "last_name": "Alami",
+                   "password": "Frigo-2026!", "role": "TECH",
                    "telephone": "0611111111", "is_active": "on"}
         donnees.update(modif)
         return self.client.post("/comptes/nouveau/", donnees)
 
-    def test_non_admin_ne_peut_pas_gerer_les_comptes(self):
-        self.client.login(username="tech", password="motdepasse123")
-        self.assertEqual(self.client.get("/comptes/").status_code, 403)
-        self.assertEqual(self.nouveau_compte().status_code, 403)
-        self.assertFalse(User.objects.filter(username="manager").exists())
-        # il ne peut pas non plus changer son propre rôle
+    def test_tech_et_manager_ne_gerent_pas_les_comptes(self):
         tech = User.objects.get(username="tech")
-        r = self.client.post(f"/comptes/{tech.pk}/", {"username": "tech", "role": "CEO",
-                                                      "telephone": "0600000000", "is_active": "on"})
-        self.assertEqual(r.status_code, 403)
+        for nom in ["tech", "manager"]:
+            self.client.login(username=nom, password="motdepasse123")
+            self.assertEqual(self.client.get("/comptes/").status_code, 403)
+            self.assertEqual(self.nouveau_compte().status_code, 403)
+            r = self.client.post(f"/comptes/{tech.pk}/", {"username": "tech", "role": "MANAGER",
+                                                          "telephone": "0600000000", "is_active": "on"})
+            self.assertEqual(r.status_code, 403)
+            self.assertEqual(self.client.post(f"/comptes/{tech.pk}/activer/").status_code, 403)
+        self.assertFalse(User.objects.filter(username="tech2").exists())
+        tech.refresh_from_db()
         self.assertEqual(tech.operateur.role, "TECH")
+        self.assertTrue(tech.is_active)
+
+    def test_superutilisateur_sans_role_ceo_refuse(self):
+        # Les droits viennent du rôle CEO, pas de is_superuser
+        User.objects.create_superuser("root", password="motdepasse123")
+        self.client.login(username="root", password="motdepasse123")
+        self.assertEqual(self.client.get("/comptes/").status_code, 403)
 
     def test_anonyme_redirige_vers_login(self):
         self.assertRedirects(self.client.get("/comptes/"), "/login/?next=/comptes/")
 
-    def test_admin_cree_un_compte_avec_profil(self):
-        self.client.login(username="admin", password="motdepasse123")
+    def test_ceo_cree_plusieurs_tech_et_manager(self):
+        self.client.login(username="ceo", password="motdepasse123")
+        self.assertEqual(self.client.get("/comptes/").status_code, 200)
         self.assertRedirects(self.nouveau_compte(), "/comptes/")
-        u = User.objects.get(username="manager")
+        self.assertRedirects(self.nouveau_compte(username="manager2", role="MANAGER"), "/comptes/")
+        self.assertEqual(Operateur.objects.filter(role="TECH").count(), 2)
+        self.assertEqual(Operateur.objects.filter(role="MANAGER").count(), 2)
+        u = User.objects.get(username="tech2")
         self.assertTrue(u.check_password("Frigo-2026!"))
-        self.assertFalse(u.is_staff)
-        self.assertEqual(u.operateur.role, "MANAGER")
+        self.assertFalse(u.is_staff or u.is_superuser)
         self.assertEqual(u.operateur.telephone, "0611111111")
         # Le nouveau compte peut se connecter et voir les incidents
         self.client.logout()
-        self.assertTrue(self.client.login(username="manager", password="Frigo-2026!"))
+        self.assertTrue(self.client.login(username="tech2", password="Frigo-2026!"))
         self.assertEqual(self.client.get("/incidents/").status_code, 200)
 
-    def test_role_deja_pris(self):
-        self.client.login(username="admin", password="motdepasse123")
-        r = self.nouveau_compte(role="TECH")
-        self.assertEqual(r.status_code, 200)  # formulaire réaffiché avec l'erreur
-        self.assertContains(r, "déjà attribué")
-        self.assertFalse(User.objects.filter(username="manager").exists())
-
-    def test_admin_modifie_role_et_desactive(self):
-        self.client.login(username="admin", password="motdepasse123")
+    def test_second_ceo_refuse(self):
+        self.client.login(username="ceo", password="motdepasse123")
+        r = self.nouveau_compte(role="CEO")
+        self.assertEqual(r.status_code, 200)  # formulaire réaffiché : CEO n'est pas un choix
+        self.assertFalse(User.objects.filter(username="tech2").exists())
+        # Promouvoir un TECH en CEO est refusé aussi
         tech = User.objects.get(username="tech")
-        r = self.client.post(f"/comptes/{tech.pk}/", {"username": "tech", "role": "CEO",
+        self.client.post(f"/comptes/{tech.pk}/", {"username": "tech", "role": "CEO",
+                                                  "telephone": "0600000000", "is_active": "on"})
+        self.assertEqual(Operateur.objects.filter(role="CEO").count(), 1)
+        # Et la base de données refuse un second CEO
+        autre = User.objects.create_user("ceo2", password="motdepasse123")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Operateur.objects.create(user=autre, role="CEO", telephone="0")
+
+    def test_ceo_ne_peut_pas_etre_desactive_ni_modifie(self):
+        self.client.login(username="ceo", password="motdepasse123")
+        ceo = User.objects.get(username="ceo")
+        self.assertEqual(self.client.post(f"/comptes/{ceo.pk}/activer/").status_code, 403)
+        r = self.client.post(f"/comptes/{ceo.pk}/", {"username": "ceo", "role": "TECH",
+                                                     "telephone": "0", "is_active": ""})
+        self.assertEqual(r.status_code, 403)
+        ceo.refresh_from_db()
+        self.assertTrue(ceo.is_active)
+        self.assertEqual(ceo.operateur.role, "CEO")
+
+    def test_ceo_modifie_role_et_desactive(self):
+        self.client.login(username="ceo", password="motdepasse123")
+        tech = User.objects.get(username="tech")
+        r = self.client.post(f"/comptes/{tech.pk}/", {"username": "tech", "role": "MANAGER",
                                                       "telephone": "0622222222"})
         self.assertRedirects(r, "/comptes/")
         tech.refresh_from_db()
-        self.assertEqual(tech.operateur.role, "CEO")
+        self.assertEqual(tech.operateur.role, "MANAGER")
         self.assertFalse(tech.is_active)                    # case "actif" décochée
         self.assertTrue(tech.check_password("motdepasse123"))  # mot de passe inchangé
 
@@ -161,7 +199,7 @@ class GestionComptesTests(TestCase):
         self.assertContains(r, "compte est désactivé")
 
     def test_bouton_activer_desactiver(self):
-        self.client.login(username="admin", password="motdepasse123")
+        self.client.login(username="ceo", password="motdepasse123")
         tech = User.objects.get(username="tech")
         self.client.post(f"/comptes/{tech.pk}/activer/")
         tech.refresh_from_db()
@@ -172,10 +210,10 @@ class GestionComptesTests(TestCase):
 
     def test_ajout_profil_a_un_compte_sans_profil(self):
         u = User.objects.create_user("nouveau", password="motdepasse123")
-        self.client.login(username="admin", password="motdepasse123")
-        self.client.post(f"/comptes/{u.pk}/", {"username": "nouveau", "role": "CEO",
+        self.client.login(username="ceo", password="motdepasse123")
+        self.client.post(f"/comptes/{u.pk}/", {"username": "nouveau", "role": "MANAGER",
                                                "telephone": "0633333333", "is_active": "on"})
-        self.assertEqual(Operateur.objects.get(user=u).role, "CEO")
+        self.assertEqual(Operateur.objects.get(user=u).role, "MANAGER")
 
     def test_message_sans_profil(self):
         User.objects.create_user("visiteur", password="motdepasse123")
@@ -183,6 +221,36 @@ class GestionComptesTests(TestCase):
         r = self.client.get("/incidents/")
         self.assertEqual(r.status_code, 403)
         self.assertContains(r, "pas de profil Operateur", status_code=403)
+
+    def test_deux_tech_partagent_ack1(self):
+        # Plusieurs TECH : ACK1 est celui du rôle TECH, le premier TECH qui acquitte le remplit.
+        u = User.objects.create_user("tech2", password="motdepasse123")
+        Operateur.objects.create(user=u, role="TECH", telephone="0611111111")
+        self.client.post("/api/post", {"temperature": 9, "humidity": 50},
+                         content_type="application/json")
+        i = Incident.objects.get()
+        self.client.login(username="tech", password="motdepasse123")
+        self.client.post(f"/incidents/{i.pk}/ack/", {"message": "Premier TECH"})
+        self.client.login(username="tech2", password="motdepasse123")
+        r = self.client.post(f"/incidents/{i.pk}/ack/", {"message": "Second TECH"})
+        self.assertEqual(r.status_code, 403)
+        i.refresh_from_db()
+        self.assertEqual(i.message1, "Premier TECH")
+        self.assertFalse(i.ack2 or i.ack3)   # ACK2 (MANAGER) et ACK3 (CEO) restent indépendants
+        self.assertTrue(i.en_cours)
+
+
+class CommandeCreerCeoTests(TestCase):
+    @patch("DHT.management.commands.creer_ceo.getpass", return_value="Frigo-2026!")
+    def test_creer_ceo(self, _):
+        call_command("creer_ceo", username="patron", telephone="0600000003", stdout=StringIO())
+        u = User.objects.get(username="patron")
+        self.assertEqual(u.operateur.role, "CEO")
+        self.assertFalse(u.is_superuser or u.is_staff)
+        self.assertTrue(u.check_password("Frigo-2026!"))
+        # Une deuxième exécution est refusée
+        with self.assertRaises(CommandError):
+            call_command("creer_ceo", username="autre", telephone="0", stdout=StringIO())
 
 
 class MesuresEspTests(TestCase):

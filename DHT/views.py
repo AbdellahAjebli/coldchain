@@ -24,7 +24,7 @@ def message_sans_profil(request):
     return page_refusee(
         request,
         "Votre compte n'a pas de profil Operateur (rôle TECH, MANAGER ou CEO). "
-        "Demandez à l'administrateur de vous attribuer un rôle.",
+        "Demandez au CEO de vous attribuer un rôle.",
     )
 
 
@@ -179,26 +179,34 @@ def live_json(request):
     })
 
 
-# ---- Gestion des comptes (réservée à l'administrateur) ----
-def est_admin(user):
-    return user.is_authenticated and (user.is_staff or user.is_superuser)
+# ---- Gestion des comptes (réservée au CEO) ----
+def est_ceo(user):
+    """Le CEO est l'administrateur fonctionnel : on se base sur son rôle, pas sur is_staff."""
+    return Operateur.objects.filter(user=user, role=Operateur.Role.CEO).exists()
 
 
-def admin_requis(vue):
-    """Décorateur : connexion obligatoire + compte staff/superutilisateur."""
+def ceo_requis(vue):
+    """Décorateur : connexion obligatoire + profil Operateur avec le rôle CEO."""
     @login_required
     def verif(request, *args, **kwargs):
-        if not est_admin(request.user):
-            return page_refusee(request, "Seul l'administrateur peut gérer les comptes.")
+        if not est_ceo(request.user):
+            return page_refusee(request, "Seul le CEO peut gérer les comptes.")
         return vue(request, *args, **kwargs)
     return verif
 
 
-@admin_requis
+def compte_gerable(user):
+    """Le CEO gère les comptes TECH, MANAGER ou sans profil, jamais le CEO ni un superutilisateur."""
+    return not user.is_superuser and not est_ceo(user)
+
+
+@ceo_requis
 def comptes(request):
-    utilisateurs = User.objects.order_by("username")
+    # Les superutilisateurs techniques (createsuperuser) ne font pas partie de l'interface métier
+    utilisateurs = User.objects.filter(is_superuser=False).order_by("username")
     for u in utilisateurs:
         u.profil = Operateur.objects.filter(user=u).first()
+        u.gerable = compte_gerable(u)
     return render(request, "comptes.html", {"utilisateurs": utilisateurs})
 
 
@@ -219,13 +227,13 @@ def enregistrer_compte(form, user):
         profil, _ = Operateur.objects.get_or_create(
             user=user, defaults={"role": d["role"], "telephone": d["telephone"]}
         )
-        profil.role = d["role"]
+        profil.role = d["role"]  # TECH ou MANAGER uniquement (voir CompteForm)
         profil.telephone = d["telephone"]
         profil.save()
     return user
 
 
-@admin_requis
+@ceo_requis
 def creer_compte(request):
     form = CompteForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -235,12 +243,11 @@ def creer_compte(request):
     return render(request, "compte_form.html", {"form": form, "titre": "Nouveau compte"})
 
 
-@admin_requis
+@ceo_requis
 def modifier_compte(request, pk):
     user = get_object_or_404(User, pk=pk)
-    if est_admin(user):
-        # Les comptes administrateurs se gèrent avec createsuperuser ou /admin/
-        return page_refusee(request, "Un compte administrateur ne se modifie pas depuis cette page.")
+    if not compte_gerable(user):
+        return page_refusee(request, "Le compte CEO ne se modifie pas depuis cette page.")
 
     profil = Operateur.objects.filter(user=user).first()
     initial = {
@@ -259,13 +266,13 @@ def modifier_compte(request, pk):
     return render(request, "compte_form.html", {"form": form, "titre": f"Modifier {user.username}"})
 
 
-@admin_requis
+@ceo_requis
 @require_POST
 def activer_compte(request, pk):
     """Bouton Activer / Désactiver de la liste des comptes."""
     user = get_object_or_404(User, pk=pk)
-    if est_admin(user):
-        return page_refusee(request, "Un compte administrateur ne se désactive pas depuis cette page.")
+    if not compte_gerable(user):
+        return page_refusee(request, "Le compte CEO ne peut pas être désactivé.")
     user.is_active = not user.is_active
     user.save(update_fields=["is_active"])
     etat = "activé" if user.is_active else "désactivé"
