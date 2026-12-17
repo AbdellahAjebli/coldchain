@@ -92,29 +92,39 @@ Vérifié aussi : les trois comptes, les messages indépendants (ACK1/2/3), la d
 
 Limites : exercice local, un seul réfrigérateur, un compte par rôle, pas de concurrence ni de notifications Telegram réelles.
 
-## Bonus — appel téléphonique automatique (gratuit)
+## Bonus — alerte téléphonique automatique (gratuit)
 
 Quand un **nouvel incident** est créé (température hors de 2 à 8 °C), le serveur
-lance un **appel vocal Telegram** grâce au service gratuit [CallMeBot](https://www.callmebot.com/?p=5310).
-Une voix lit : « Alerte chaîne du froid. Incident numéro X. Température mesurée : Y degrés… ».
+prévient l'opérateur grâce au service gratuit [CallMeBot](https://www.callmebot.com/) :
 
-- Un seul appel par incident (pas à chaque mesure).
-- L'appel part en arrière-plan : l'API répond tout de suite.
+1. d'abord un **appel vocal Telegram** : une voix lit « Alerte chaîne du froid. Incident numéro X… » ;
+2. si l'appel échoue (par ex. `Error: FLOOD`, trop d'appels sur le service gratuit, ou panne réseau),
+   un **message WhatsApp** est envoyé en secours.
+
+> CallMeBot ne propose **pas d'appel WhatsApp gratuit**, seulement des messages texte WhatsApp.
+> L'appel vocal gratuit n'existe que sur Telegram.
+
+- Une seule alerte par incident (pas à chaque mesure).
+- L'alerte part en arrière-plan : l'API répond tout de suite.
 - Si Internet ou CallMeBot est en panne, la mesure est quand même enregistrée.
 - Code : `DHT/appel.py`, appelé dans `DHT/services.py`.
 
-### Activation (5 minutes)
+### Activer l'appel Telegram
 
-1. Installer Telegram sur le téléphone et se choisir un **nom d'utilisateur**
-   (Paramètres → Modifier le profil → Nom d'utilisateur), par ex. `@monpseudo`.
-2. Autoriser CallMeBot à vous appeler : dans Telegram, ouvrir **@CallMeBot_txtbot**
-   et envoyer `/start` (ou se connecter sur https://api2.callmebot.com/txt/login.php).
-3. Tester dans le navigateur :
-   `http://api.callmebot.com/start.php?user=@monpseudo&text=Bonjour&lang=fr-FR-Standard-A`
-   → le téléphone doit sonner.
-4. Dans le fichier `.env` (ou la variable d'environnement), mettre :
-   `CALLMEBOT_USER=@monpseudo`
-5. Relancer le serveur et envoyer une température hors plage (ex. 9) sur `/api/post`.
+1. Dans Telegram, se choisir un **nom d'utilisateur** (Paramètres → Modifier le profil), ex. `@monpseudo`.
+2. Ouvrir **@CallMeBot_txtbot** et envoyer `/start` (ou https://api2.callmebot.com/txt/login.php).
+3. Tester : `http://api.callmebot.com/start.php?user=@monpseudo&text=Bonjour&lang=fr-FR-Standard-A`
+4. Dans `.env` : `CALLMEBOT_USER=@monpseudo`
 
-Si `CALLMEBOT_USER` est vide, aucun appel n'est passé. Tests : `python manage.py test DHT`
-(l'appel est simulé, aucun vrai appel pendant les tests).
+### Activer le message WhatsApp de secours
+
+1. Ouvrir https://www.callmebot.com/blog/free-api-whatsapp-messages/ et enregistrer dans ses contacts
+   le numéro du bot affiché sur la page (il commence par +34).
+2. Lui envoyer sur WhatsApp : `I allow callmebot to send me messages`
+3. Le bot répond avec votre **APIKEY** (sinon, réessayer 24 h plus tard).
+4. Tester : `https://api.callmebot.com/whatsapp.php?phone=+212600000000&text=Bonjour&apikey=VOTRE_CLE`
+5. Dans `.env` : `CALLMEBOT_WHATSAPP_PHONE=+212600000000` et `CALLMEBOT_WHATSAPP_APIKEY=VOTRE_CLE`
+
+Relancer le serveur et envoyer une température hors plage (ex. 9) sur `/api/post`.
+Si les variables sont vides, rien n'est envoyé. Tests : `python manage.py test DHT`
+(les appels sont simulés avec un mock, rien n'est vraiment envoyé).

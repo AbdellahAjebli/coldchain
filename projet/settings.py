@@ -155,3 +155,7 @@ CALLMEBOT_USER = os.getenv("CALLMEBOT_USER", "")
 CALLMEBOT_LANG = os.getenv("CALLMEBOT_LANG", "fr-FR-Standard-A")
 CALLMEBOT_URL = "http://api.callmebot.com/start.php"
 CALLMEBOT_TIMEOUT = 30  # secondes
+# Secours : message WhatsApp CallMeBot si l'appel Telegram échoue (vide = désactivé)
+CALLMEBOT_WHATSAPP_PHONE = os.getenv("CALLMEBOT_WHATSAPP_PHONE", "")
+CALLMEBOT_WHATSAPP_APIKEY = os.getenv("CALLMEBOT_WHATSAPP_APIKEY", "")
+CALLMEBOT_WHATSAPP_URL = "https://api.callmebot.com/whatsapp.php"
