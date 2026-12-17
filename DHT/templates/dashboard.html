@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block titre %}Dashboard Cold Chain{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="60">{% endblock %}
+{% block contenu %}
+
+<p class="compteurs">
+  <span>Incidents ouverts : <b>{{ nb_ouverts }}</b></span>
+  <span>Incidents clôturés : <b>{{ nb_clotures }}</b></span>
+  <span>Plage normale : 2 à 8 °C</span>
+</p>
+
+<div class="grille">
+  <!-- Carte température -->
+  <div class="carte">
+    <h3>Température <a href="{% url 'graph_temp' %}" title="Voir le graphe">📈</a></h3>
+    {% if derniere_temp %}
+      <div class="valeur">{{ derniere_temp.temperature }} °C</div>
+      <div class="age">il y a {{ derniere_temp.date|timesince }}</div>
+    {% else %}
+      <div class="valeur">--</div>
+    {% endif %}
+  </div>
+
+  <!-- Carte humidité -->
+  <div class="carte">
+    <h3>Humidité <a href="{% url 'graph_hum' %}" title="Voir le graphe">📈</a></h3>
+    {% if derniere_hum %}
+      <div class="valeur">{{ derniere_hum.humidity }} %</div>
+      <div class="age">il y a {{ derniere_hum.date|timesince }}</div>
+    {% else %}
+      <div class="valeur">--</div>
+    {% endif %}
+  </div>
+
+  <!-- Gestion de l'incident en cours -->
+  <div class="carte">
+    <h3>Gestion incident</h3>
+    {% if incident %}
+      <p><span class="badge rouge">Incident {{ incident.id }} en cours</span></p>
+      <p>Âge : {{ incident.debut|timesince }} (depuis {{ incident.debut|date:"H:i" }})</p>
+      <p>Min : {{ incident.temperature_min }} °C / Max : {{ incident.temperature_max }} °C</p>
+      <p>
+        <label><input type="checkbox" disabled {% if incident.ack1 %}checked{% endif %}> ACK1 (Tech)</label>
+        <label><input type="checkbox" disabled {% if incident.ack2 %}checked{% endif %}> ACK2 (Manager)</label>
+        <label><input type="checkbox" disabled {% if incident.ack3 %}checked{% endif %}> ACK3 (CEO)</label>
+      </p>
+      <b>Commentaires</b>
+      <ul>
+        {% for c in commentaires %}
+          <li>{{ c.role }} : {{ c.message }}</li>
+        {% empty %}
+          <li>Aucun commentaire</li>
+        {% endfor %}
+      </ul>
+      <a href="{% url 'incidents' %}">Acquitter</a>
+    {% else %}
+      <p><span class="badge vert">Aucun incident en cours</span></p>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Graphe température / temps + tableau des mesures -->
+<div class="grille" style="grid-template-columns: 2fr 1fr; margin-top: 16px;">
+  <div class="carte">
+    <h3>Température en fonction du temps</h3>
+    <canvas id="graphe"></canvas>
+  </div>
+  <div class="carte">
+    <h3>Dernières mesures</h3>
+    <table>
+      <tr><th>Date</th><th>Temp (°C)</th><th>Hum (%)</th></tr>
+      {% for m in mesures %}
+        <tr>
+          <td>{{ m.date|date:"d/m H:i" }}</td>
+          <td>{{ m.temperature|default_if_none:"null" }}</td>
+          <td>{{ m.humidity|default_if_none:"null" }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="3">Aucune mesure</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<!-- Commande de la LED par MQTT (ancien projet IOT_MQTT) -->
+<div class="carte" style="margin-top: 16px;">
+  <h3>Commande LED (MQTT)</h3>
+  <form method="post" action="{% url 'led' 'ON' %}" style="display:inline">
+    {% csrf_token %}<button>LED ON</button>
+  </form>
+  <form method="post" action="{% url 'led' 'OFF' %}" style="display:inline">
+    {% csrf_token %}<button>LED OFF</button>
+  </form>
+</div>
+
+{{ graphe|json_script:"donnees" }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+  const donnees = JSON.parse(document.getElementById("donnees").textContent);
+  new Chart(document.getElementById("graphe"), {
+    type: "line",
+    data: {
+      labels: donnees.map(d => d.date),
+      datasets: [{ label: "Température (°C)", data: donnees.map(d => d.temp), borderColor: "#c62828" }]
+    }
+  });
+</script>
+{% endblock %}

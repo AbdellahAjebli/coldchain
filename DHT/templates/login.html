@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block titre %}Connexion{% endblock %}
+{% block contenu %}
+<div class="carte" style="max-width: 360px; margin: 60px auto;">
+  <h1>Connexion Cold Chain</h1>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">Connexion</button>
+  </form>
+</div>
+{% endblock %}

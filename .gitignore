@@ -1,1 +1,13 @@
-DHT/api.py
+# Environnement virtuel et fichiers Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Base locale (peut contenir des comptes) et secrets
+db.sqlite3
+.env
+
+# IDE
+.idea/
+.vscode/

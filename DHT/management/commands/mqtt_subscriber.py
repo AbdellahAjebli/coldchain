@@ -1,0 +1,44 @@
+"""Reçoit les mesures du DHT11 par MQTT (ancien projet IOT_MQTT).
+
+Lancement :  python manage.py mqtt_subscriber
+Message attendu sur sensors/<id>/dht11 : {"temperature": 5.2, "humidity": 60}
+"""
+import json
+
+import paho.mqtt.client as mqtt
+from django.conf import settings
+from django.core.management.base import BaseCommand
+from django.db import transaction
+
+from DHT.models import Dht11
+from DHT.services import traiter_mesure
+
+
+def on_connect(client, userdata, flags, rc, properties=None):
+    client.subscribe(settings.MQTT_TOPIC_DHT, qos=1)
+    print("MQTT connecté, abonné à", settings.MQTT_TOPIC_DHT)
+
+
+def on_message(client, userdata, msg):
+    try:
+        data = json.loads(msg.payload.decode())
+        with transaction.atomic():
+            mesure = Dht11.objects.create(
+                temperature=data.get("temperature"),
+                humidity=data.get("humidity"),
+            )
+            traiter_mesure(mesure)  # même détection d'incident que l'API
+        print("Mesure enregistrée :", mesure)
+    except Exception as e:
+        print("Message ignoré :", e)
+
+
+class Command(BaseCommand):
+    help = "Abonné MQTT : enregistre les mesures DHT11 et détecte les incidents"
+
+    def handle(self, *args, **options):
+        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="django-coldchain")
+        client.on_connect = on_connect
+        client.on_message = on_message
+        client.connect(settings.MQTT_HOST, settings.MQTT_PORT, 60)
+        client.loop_forever()
