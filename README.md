@@ -91,3 +91,30 @@ Séquence envoyée sur `/api/post` (quelques secondes entre chaque envoi) :
 Vérifié aussi : les trois comptes, les messages indépendants (ACK1/2/3), la déconnexion, le 403 pour un utilisateur sans profil, et les quatre missions. Les captures sont dans le dossier `captures/`.
 
 Limites : exercice local, un seul réfrigérateur, un compte par rôle, pas de concurrence ni de notifications Telegram réelles.
+
+## Bonus — appel téléphonique automatique (gratuit)
+
+Quand un **nouvel incident** est créé (température hors de 2 à 8 °C), le serveur
+lance un **appel vocal Telegram** grâce au service gratuit [CallMeBot](https://www.callmebot.com/?p=5310).
+Une voix lit : « Alerte chaîne du froid. Incident numéro X. Température mesurée : Y degrés… ».
+
+- Un seul appel par incident (pas à chaque mesure).
+- L'appel part en arrière-plan : l'API répond tout de suite.
+- Si Internet ou CallMeBot est en panne, la mesure est quand même enregistrée.
+- Code : `DHT/appel.py`, appelé dans `DHT/services.py`.
+
+### Activation (5 minutes)
+
+1. Installer Telegram sur le téléphone et se choisir un **nom d'utilisateur**
+   (Paramètres → Modifier le profil → Nom d'utilisateur), par ex. `@monpseudo`.
+2. Autoriser CallMeBot à vous appeler : dans Telegram, ouvrir **@CallMeBot_txtbot**
+   et envoyer `/start` (ou se connecter sur https://api2.callmebot.com/txt/login.php).
+3. Tester dans le navigateur :
+   `http://api.callmebot.com/start.php?user=@monpseudo&text=Bonjour&lang=fr-FR-Standard-A`
+   → le téléphone doit sonner.
+4. Dans le fichier `.env` (ou la variable d'environnement), mettre :
+   `CALLMEBOT_USER=@monpseudo`
+5. Relancer le serveur et envoyer une température hors plage (ex. 9) sur `/api/post`.
+
+Si `CALLMEBOT_USER` est vide, aucun appel n'est passé. Tests : `python manage.py test DHT`
+(l'appel est simulé, aucun vrai appel pendant les tests).

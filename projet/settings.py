@@ -148,3 +148,10 @@ MQTT_HOST = os.getenv("MQTT_HOST", "127.0.0.1")
 MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
 MQTT_TOPIC_DHT = "sensors/+/dht11"
 MQTT_TOPIC_LED = "devices/esp8266-001/cmd/led"
+
+# Bonus : appel téléphonique automatique via CallMeBot (gratuit).
+# Mettre votre pseudo Telegram (ex. @monpseudo) dans .env. Vide = pas d'appel.
+CALLMEBOT_USER = os.getenv("CALLMEBOT_USER", "")
+CALLMEBOT_LANG = os.getenv("CALLMEBOT_LANG", "fr-FR-Standard-A")
+CALLMEBOT_URL = "http://api.callmebot.com/start.php"
+CALLMEBOT_TIMEOUT = 30  # secondes

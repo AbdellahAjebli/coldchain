@@ -1,10 +1,16 @@
 """Tests de la partie C. Lancement : python manage.py test DHT"""
-from django.contrib.auth.models import User
-from django.test import TestCase
+from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlparse
 
+from django.contrib.auth.models import User
+from django.test import TestCase, override_settings
+from django.utils import timezone
+
+from .appel import appeler
 from .models import Incident, Operateur
 
 
+@override_settings(CALLMEBOT_USER="")  # jamais de vrai appel pendant les tests
 class ColdChainTests(TestCase):
     def setUp(self):
         # Trois comptes, un par rôle (+ un compte sans profil)
@@ -91,3 +97,48 @@ class ColdChainTests(TestCase):
         self.envoyer(5)
         r = self.client.get("/incidents/")
         self.assertEqual((r.context["nb_ouverts"], r.context["nb_clotures"]), (0, 1))
+
+
+@override_settings(CALLMEBOT_USER="@test_user")
+class AppelTelephoniqueTests(TestCase):
+    """Bonus : appel CallMeBot. Le réseau est simulé (mock), aucun vrai appel."""
+
+    def envoyer(self, temp):
+        return self.client.post("/api/post", {"temperature": temp, "humidity": 50},
+                                content_type="application/json")
+
+    @patch("DHT.services.lancer_appel")
+    def test_appel_seulement_a_la_creation(self, lancer_appel):
+        for t in [5, 9, 11, 1, 6]:        # 1 seul incident ouvert puis clôturé
+            self.envoyer(t)
+        self.assertEqual(lancer_appel.call_count, 1)
+        self.envoyer(12)                   # nouvel incident = nouvel appel
+        self.assertEqual(lancer_appel.call_count, 2)
+
+    @patch("DHT.appel.urlopen")
+    def test_url_callmebot(self, urlopen):
+        i = Incident.objects.create(debut=timezone.now(), temperature_min=9.5, temperature_max=9.5)
+        self.assertTrue(appeler(i))
+        url = urlopen.call_args.args[0]
+        params = parse_qs(urlparse(url).query)
+        self.assertTrue(url.startswith("http://api.callmebot.com/start.php?"))
+        self.assertEqual(params["user"], ["@test_user"])
+        self.assertEqual(params["lang"], ["fr-FR-Standard-A"])
+        self.assertIn("9.5 degrés", params["text"][0])
+
+    @patch("DHT.appel.urlopen", side_effect=OSError("réseau coupé"))
+    def test_panne_reseau_ne_casse_pas_l_api(self, urlopen):
+        with patch("DHT.appel.threading.Thread") as Thread:
+            # on exécute le "thread" tout de suite pour tester l'erreur réseau
+            Thread.side_effect = lambda target, args, daemon: Mock(start=lambda: target(*args))
+            r = self.envoyer(9)
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(Incident.objects.count(), 1)
+        urlopen.assert_called_once()
+
+    @override_settings(CALLMEBOT_USER="")
+    @patch("DHT.appel.urlopen")
+    def test_pas_configure_pas_d_appel(self, urlopen):
+        self.envoyer(9)
+        self.assertEqual(Incident.objects.count(), 1)
+        urlopen.assert_not_called()
