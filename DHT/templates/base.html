@@ -73,6 +73,9 @@
     input, textarea { width: 100%; padding: 8px 10px; border: 1px solid #cdd7e1; border-radius: 8px; font: inherit; }
     textarea { height: 60px; margin-bottom: 6px; }
     .ack { display: inline-block; margin-right: 12px; }
+    .message-info { background: #e6f6ee; border-left: 6px solid var(--vert); padding: 10px 14px;
+                    border-radius: 8px; margin-bottom: 16px; }
+    .erreur { background: #fdecec; border-left: 6px solid var(--rouge); padding: 14px; border-radius: 8px; }
     .commentaire { background: #f3f6fa; border-radius: 8px; padding: 8px 12px; margin: 6px 0; font-size: 14px; }
   </style>
   {% block head %}{% endblock %}
@@ -86,6 +89,9 @@
       <a href="{% url 'incidents' %}" {% if request.path == '/incidents/' %}class="actif"{% endif %}>Incidents</a>
       <a href="{% url 'graph_temp' %}">Graphe temp.</a>
       <a href="{% url 'graph_hum' %}">Graphe hum.</a>
+      {% if user.is_staff or user.is_superuser %}
+        <a href="{% url 'comptes' %}" {% if '/comptes/' in request.path %}class="actif"{% endif %}>Comptes</a>
+      {% endif %}
     </nav>
     <div class="utilisateur">
       Bonjour {{ request.user.first_name|default:request.user.username }}
@@ -97,6 +103,7 @@
   </header>
   {% endif %}
   <main>
+    {% for m in messages %}<div class="message-info">{{ m }}</div>{% endfor %}
     {% block contenu %}{% endblock %}
   </main>
 </body>

@@ -1,14 +1,31 @@
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
+from django.db import transaction
 from django.http import HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from .forms import CompteForm
 from .models import Dht11, Incident, Operateur
 
 # Numéro d'ACK de chaque rôle (ack1/message1 pour TECH, etc.)
 NUM_ACK = {"TECH": 1, "MANAGER": 2, "CEO": 3}
+
+
+def page_refusee(request, message):
+    """Page d'erreur 403 lisible (au lieu d'un simple texte)."""
+    return render(request, "refuse.html", {"message": message}, status=403)
+
+
+def message_sans_profil(request):
+    return page_refusee(
+        request,
+        "Votre compte n'a pas de profil Operateur (rôle TECH, MANAGER ou CEO). "
+        "Demandez à l'administrateur de vous attribuer un rôle.",
+    )
 
 
 def compteurs():
@@ -91,7 +108,7 @@ def graph_hum(request):
 def incidents(request):
     profil = Operateur.objects.filter(user=request.user).first()
     if profil is None:
-        return HttpResponseForbidden("Profil requis")
+        return message_sans_profil(request)
 
     liste = Incident.objects.order_by("-debut")
     # Mission 2 : savoir si le rôle connecté a déjà acquitté chaque incident
@@ -109,7 +126,7 @@ def incidents(request):
 def acquitter(request, pk):
     profil = Operateur.objects.filter(user=request.user).first()
     if profil is None:
-        return HttpResponseForbidden("Profil requis")
+        return message_sans_profil(request)
 
     i = get_object_or_404(Incident, pk=pk)
     n = NUM_ACK[profil.role]  # le rôle vient du serveur, pas du navigateur
@@ -126,17 +143,131 @@ def acquitter(request, pk):
     return redirect("incidents")
 
 
-# ---- Partie MQTT (ancien projet IOT_MQTT) : commande de la LED ----
+# ---- Mesures de l'ESP en temps réel (lues par le JavaScript du dashboard) ----
 @login_required
+def live_json(request):
+    """Dernières valeurs + état de la connexion de l'ESP, appelé toutes les 3 s."""
+    derniere = Dht11.objects.order_by("-date").first()
+    derniere_temp = Dht11.objects.exclude(temperature=None).order_by("-date").first()
+    derniere_hum = Dht11.objects.exclude(humidity=None).order_by("-date").first()
+    mesures = Dht11.objects.order_by("-date")[:20]
+    incident = Incident.objects.filter(en_cours=True).first()
+
+    if derniere is None:
+        etat = "aucune"      # aucune mesure reçue
+        age = None
+    else:
+        age = int((timezone.now() - derniere.date).total_seconds())
+        # "connecte" si la dernière mesure est récente, sinon "ancienne"
+        etat = "connecte" if age <= settings.ESP_DELAI_HORS_LIGNE else "ancienne"
+
+    def heure(m):
+        return timezone.localtime(m.date).strftime("%d/%m %H:%M:%S") if m else None
+
+    return JsonResponse({
+        "etat": etat,
+        "age_secondes": age,
+        "derniere_reception": heure(derniere),
+        "temperature": derniere_temp.temperature if derniere_temp else None,
+        "humidity": derniere_hum.humidity if derniere_hum else None,
+        "incident_id": incident.id if incident else None,
+        # Liste pour le tableau et le graphe (de la plus récente à la plus ancienne)
+        "mesures": [
+            {"id": m.id, "date": heure(m), "temperature": m.temperature, "humidity": m.humidity}
+            for m in mesures
+        ],
+    })
+
+
+# ---- Gestion des comptes (réservée à l'administrateur) ----
+def est_admin(user):
+    return user.is_authenticated and (user.is_staff or user.is_superuser)
+
+
+def admin_requis(vue):
+    """Décorateur : connexion obligatoire + compte staff/superutilisateur."""
+    @login_required
+    def verif(request, *args, **kwargs):
+        if not est_admin(request.user):
+            return page_refusee(request, "Seul l'administrateur peut gérer les comptes.")
+        return vue(request, *args, **kwargs)
+    return verif
+
+
+@admin_requis
+def comptes(request):
+    utilisateurs = User.objects.order_by("username")
+    for u in utilisateurs:
+        u.profil = Operateur.objects.filter(user=u).first()
+    return render(request, "comptes.html", {"utilisateurs": utilisateurs})
+
+
+def enregistrer_compte(form, user):
+    """Crée ou met à jour le User et son profil Operateur (dans une transaction)."""
+    d = form.cleaned_data
+    with transaction.atomic():
+        if user is None:
+            user = User(is_staff=False, is_superuser=False)  # compte ordinaire
+        user.username = d["username"]
+        user.first_name = d["first_name"]
+        user.last_name = d["last_name"]
+        user.is_active = d["is_active"]
+        if d["password"]:
+            user.set_password(d["password"])
+        user.save()
+
+        profil, _ = Operateur.objects.get_or_create(
+            user=user, defaults={"role": d["role"], "telephone": d["telephone"]}
+        )
+        profil.role = d["role"]
+        profil.telephone = d["telephone"]
+        profil.save()
+    return user
+
+
+@admin_requis
+def creer_compte(request):
+    form = CompteForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        user = enregistrer_compte(form, None)
+        messages.success(request, f"Compte {user.username} créé.")
+        return redirect("comptes")
+    return render(request, "compte_form.html", {"form": form, "titre": "Nouveau compte"})
+
+
+@admin_requis
+def modifier_compte(request, pk):
+    user = get_object_or_404(User, pk=pk)
+    if est_admin(user):
+        # Les comptes administrateurs se gèrent avec createsuperuser ou /admin/
+        return page_refusee(request, "Un compte administrateur ne se modifie pas depuis cette page.")
+
+    profil = Operateur.objects.filter(user=user).first()
+    initial = {
+        "username": user.username,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "is_active": user.is_active,
+        "role": profil.role if profil else None,
+        "telephone": profil.telephone if profil else "",
+    }
+    form = CompteForm(request.POST or None, initial=initial, user=user)
+    if request.method == "POST" and form.is_valid():
+        enregistrer_compte(form, user)
+        messages.success(request, f"Compte {user.username} mis à jour.")
+        return redirect("comptes")
+    return render(request, "compte_form.html", {"form": form, "titre": f"Modifier {user.username}"})
+
+
+@admin_requis
 @require_POST
-def led(request, etat):
-    etat = etat.upper()
-    if etat not in ["ON", "OFF"]:
-        return JsonResponse({"erreur": "etat doit être ON ou OFF"}, status=400)
-    try:
-        import paho.mqtt.publish as publish
-        publish.single(settings.MQTT_TOPIC_LED, payload=etat,
-                       hostname=settings.MQTT_HOST, port=settings.MQTT_PORT)
-    except Exception as e:  # broker absent, paho non installé...
-        return JsonResponse({"erreur": f"MQTT indisponible : {e}"}, status=503)
-    return JsonResponse({"led": etat})
+def activer_compte(request, pk):
+    """Bouton Activer / Désactiver de la liste des comptes."""
+    user = get_object_or_404(User, pk=pk)
+    if est_admin(user):
+        return page_refusee(request, "Un compte administrateur ne se désactive pas depuis cette page.")
+    user.is_active = not user.is_active
+    user.save(update_fields=["is_active"])
+    etat = "activé" if user.is_active else "désactivé"
+    messages.success(request, f"Compte {user.username} {etat}.")
+    return redirect("comptes")

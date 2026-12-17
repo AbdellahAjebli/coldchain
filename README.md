@@ -2,26 +2,100 @@
 
 Projet final qui regroupe :
 - le dépôt **coldchain** (API REST Django + ESP8266/DHT11),
-- l'ancien projet **IOT_MQTT** (abonné MQTT + commande de la LED),
+- l'ancien projet **IOT_MQTT** (abonné MQTT pour recevoir les mesures ; la commande de la LED a été retirée),
 - toutes les parties du TP *Cold_Chain_TP_final* (A, B et C),
 - le dashboard dessiné au tableau (cartes Temp/Hum avec âge, gestion de l'incident avec ACK1/2/3 et commentaires, graphe température/temps, tableau date/temp).
 
 ## Lancer le projet (Windows)
+
+### 1. Installation
 
 ```
 python -m venv .venv
 .venv\Scripts\activate
 python -m pip install -r requirements.txt
 python manage.py migrate
-python manage.py createsuperuser
-python manage.py runserver
 ```
 
-Puis dans `/admin/` : créer les Users `tech`, `manager`, `ceo` (prénom, nom, email, mot de passe, Staff et Superuser décochés) et un **Operateur** pour chacun avec le bon rôle (tokens Telegram fictifs).
+### 2. Créer l'administrateur
 
-Optionnel (MQTT) : lancer un broker Mosquitto puis `python manage.py mqtt_subscriber`.
+```
+python manage.py createsuperuser
+```
 
-Tests automatiques de la partie C : `python manage.py test DHT`
+Ce compte (superutilisateur) est le seul qui voit le menu **Comptes**.
+
+### 3. Lancer le serveur
+
+```
+python manage.py runserver 0.0.0.0:8000
+```
+
+`0.0.0.0` permet à l'ESP (sur le même Wi-Fi) de joindre le PC. Ajouter l'adresse IP du PC dans `DJANGO_ALLOWED_HOSTS`, par exemple :
+
+```
+set DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,192.168.1.20
+python manage.py runserver 0.0.0.0:8000
+```
+
+### 4. Créer les comptes opérateurs
+
+Se connecter avec l'administrateur sur `http://localhost:8000/login/`, puis menu **Comptes** → **+ Nouveau compte** :
+nom d'utilisateur, mot de passe, prénom/nom, rôle (**TECH**, **MANAGER** ou **CEO**) et téléphone.
+Le profil `Operateur` est créé automatiquement avec le rôle choisi.
+
+- Le modèle garde la contrainte `role unique` : **un seul compte par rôle**. Si le rôle est déjà pris, le formulaire affiche une erreur.
+- **Modifier** permet de changer le nom, le rôle, le téléphone ou le mot de passe (laisser vide pour le garder).
+- **Désactiver / Activer** bloque ou rétablit la connexion. Un compte désactivé voit « Votre compte est désactivé » sur la page de connexion.
+- Un utilisateur connecté sans profil `Operateur` voit un message lui demandant de contacter l'administrateur (page incidents).
+- Un utilisateur ordinaire qui ouvre `/comptes/` reçoit « Accès refusé » (403).
+
+### 5. Recevoir les mesures de l'ESP
+
+Le dépôt ne contient pas le code Arduino : le serveur accepte donc les **deux** modes déjà présents dans le projet.
+
+**a) HTTP (mode principal, rien d'autre à lancer)** — l'ESP envoie :
+
+```
+POST http://<IP_DU_PC>:8000/api/post        (ou l'ancienne route /post/)
+Content-Type: application/json
+
+{"temperature": 5.2, "humidity": 60}
+```
+
+Réponse attendue : `201 Created`. Test sans ESP (PowerShell) :
+
+```
+curl.exe -X POST http://127.0.0.1:8000/api/post -H "Content-Type: application/json" -d "{\"temperature\": 5.2, \"humidity\": 60}"
+```
+
+**b) MQTT (seulement si l'ESP publie en MQTT)** — démarrer Mosquitto, puis **dans un second terminal**, une seule fois :
+
+```
+python manage.py mqtt_subscriber
+```
+
+Topic : `sensors/<id>/dht11` (ex. `sensors/esp8266-001/dht11`), message : `{"temperature": 5.2, "humidity": 60}`.
+Test sans ESP : `mosquitto_pub -h 127.0.0.1 -t sensors/esp8266-001/dht11 -m "{\"temperature\": 5.2, \"humidity\": 60}"`
+
+Le subscriber n'est **pas** lancé automatiquement par `runserver` (pas de doublon). Il ne fait que recevoir les mesures, il ne commande aucune LED.
+
+### 6. Dashboard en temps réel
+
+Le dashboard interroge `/live/` toutes les 3 secondes (sans recharger la page) et met à jour : température, humidité, heure de réception, tableau des 20 dernières mesures et graphe.
+Le badge **Capteur ESP** indique :
+
+- vert « Connecté » : dernière mesure reçue il y a moins de 60 s ;
+- orange « Données anciennes » : plus de 60 s sans mesure ;
+- rouge « Aucune donnée reçue ».
+
+Le délai se change avec la variable d'environnement `ESP_DELAI_HORS_LIGNE` (en secondes), par exemple si l'ESP envoie une mesure toutes les 2 minutes.
+
+### Tests
+
+```
+python manage.py test DHT
+```
 
 ## Routes
 
@@ -30,12 +104,16 @@ Tests automatiques de la partie C : `python manage.py test DHT`
 | `/` | Dashboard (connexion obligatoire) |
 | `/login/`, `/logout/` | Connexion / déconnexion |
 | `/latest/` | Dernière mesure en JSON (404 si aucune) |
+| `/live/` | Dernières valeurs + état de l'ESP en JSON (utilisé par le dashboard) |
+| `/comptes/` | Liste des comptes (administrateur uniquement) |
+| `/comptes/nouveau/` | Créer un compte + son profil Operateur |
+| `/comptes/<id>/` | Modifier un compte (rôle, mot de passe, actif) |
+| `/comptes/<id>/activer/` | Activer / désactiver un compte (POST) |
 | `/graph/temp/`, `/graph/hum/` | Graphes température / humidité |
 | `/incidents/` | Liste des incidents + ACK |
 | `/incidents/<id>/ack/` | Acquitter (POST) |
 | `/api` | Liste des mesures (connexion obligatoire) |
 | `/api/post` | Envoi d'une mesure par le capteur (ouvert) |
-| `/led/ON/`, `/led/OFF/` | Commande LED par MQTT (POST) |
 | `/list/`, `/post/` | Anciennes routes gardées pour l'ESP8266 |
 
 ## Fichiers modifiés / ajoutés
@@ -43,10 +121,12 @@ Tests automatiques de la partie C : `python manage.py test DHT`
 - `DHT/models.py` : `Dht11` (température/humidité peuvent être `null`), `Incident`, `Operateur`.
 - `DHT/services.py` : `traiter_mesure()` ouvre, met à jour ou clôture l'incident (plage normale 2 à 8 °C).
 - `DHT/api.py` : `Dlist` protégée par `IsAuthenticated`, `Dhtviews.perform_create` appelle `traiter_mesure` dans une transaction. Les envois réels d'email/Telegram ont été retirés (règle du TP : pas de notifications réelles).
-- `DHT/views.py` : dashboard, latest_json, graph_temp, graph_hum, incidents, acquitter, led.
-- `DHT/templates/` : `base.html`, `login.html`, `dashboard.html`, `incidents.html`, `graph.html`.
-- `DHT/management/commands/mqtt_subscriber.py` : repris de IOT_MQTT, il passe aussi par `traiter_mesure`.
-- `DHT/tests.py` : tests de la séquence de validation, des ACK et des permissions.
+- `DHT/views.py` : dashboard, latest_json, live_json, graph_temp, graph_hum, incidents, acquitter, gestion des comptes (comptes, creer_compte, modifier_compte, activer_compte).
+- `DHT/forms.py` : `ConnexionForm` (message « compte désactivé ») et `CompteForm` (création/modification d'un compte avec son rôle).
+- `DHT/templates/` : `base.html`, `login.html`, `dashboard.html`, `incidents.html`, `graph.html`, `comptes.html`, `compte_form.html`, `refuse.html`.
+- `DHT/management/commands/mqtt_subscriber.py` : repris de IOT_MQTT, il passe aussi par `traiter_mesure` (réception uniquement).
+- `DHT/tests.py` : tests de la séquence de validation, des ACK, des permissions, de la gestion des comptes et de la réception des mesures (HTTP et MQTT).
+- La commande de la LED par MQTT (vue `led`, route `/led/...`, boutons du dashboard) a été retirée.
 - `db.sqlite3` n'est plus dans le dépôt (livrable : pas de base avec des comptes).
 
 ## Partie B — missions réalisées
