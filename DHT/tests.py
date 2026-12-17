@@ -1,10 +1,16 @@
 """Tests de la partie C. Lancement : python manage.py test DHT"""
-from django.contrib.auth.models import User
-from django.test import TestCase
+from unittest.mock import MagicMock, Mock, patch
+from urllib.parse import parse_qs, urlparse
 
+from django.contrib.auth.models import User
+from django.test import TestCase, override_settings
+from django.utils import timezone
+
+from .appel import alerter
 from .models import Incident, Operateur
 
 
+@override_settings(CALLMEBOT_USER="", CALLMEBOT_WHATSAPP_PHONE="")  # jamais de vraie alerte en test
 class ColdChainTests(TestCase):
     def setUp(self):
         # Trois comptes, un par rôle (+ un compte sans profil)
@@ -91,3 +97,79 @@ class ColdChainTests(TestCase):
         self.envoyer(5)
         r = self.client.get("/incidents/")
         self.assertEqual((r.context["nb_ouverts"], r.context["nb_clotures"]), (0, 1))
+
+
+
+def reponse(texte):
+    """Fausse réponse HTTP de CallMeBot (utilisée avec mock)."""
+    r = MagicMock()
+    r.__enter__.return_value.read.return_value = texte.encode()
+    return r
+
+
+SUCCES = "Autorization OK\nStarting Telegram Audio Call.\nScript started!\nEnd."
+FLOOD = "Autorization OK\nError: FLOOD - Too many users making calls at this time.\nEnd."
+
+
+@override_settings(CALLMEBOT_USER="@test_user", CALLMEBOT_WHATSAPP_PHONE="+212600000000",
+                   CALLMEBOT_WHATSAPP_APIKEY="123456")
+class AlerteTelephoniqueTests(TestCase):
+    """Bonus : alerte CallMeBot. Le réseau est simulé (mock), aucun vrai appel."""
+
+    def setUp(self):
+        self.incident = Incident.objects.create(debut=timezone.now(),
+                                                temperature_min=9.5, temperature_max=9.5)
+
+    def envoyer(self, temp):
+        return self.client.post("/api/post", {"temperature": temp, "humidity": 50},
+                                content_type="application/json")
+
+    def urls(self, urlopen):
+        return [urlparse(c.args[0]) for c in urlopen.call_args_list]
+
+    @patch("DHT.services.lancer_appel")
+    def test_alerte_seulement_a_la_creation(self, lancer_appel):
+        self.incident.cloturer(timezone.now())
+        for t in [5, 9, 11, 1, 6]:        # 1 seul incident ouvert puis clôturé
+            self.envoyer(t)
+        self.assertEqual(lancer_appel.call_count, 1)
+        self.envoyer(12)                   # nouvel incident = nouvelle alerte
+        self.assertEqual(lancer_appel.call_count, 2)
+
+    @patch("DHT.appel.urlopen", return_value=reponse(SUCCES))
+    def test_appel_telegram_ok_pas_de_whatsapp(self, urlopen):
+        alerter(self.incident)
+        (url,) = self.urls(urlopen)        # une seule requête : l'appel
+        params = parse_qs(url.query)
+        self.assertEqual(url.path, "/start.php")
+        self.assertEqual(params["user"], ["@test_user"])
+        self.assertEqual(params["lang"], ["fr-FR-Standard-A"])
+        self.assertIn("9.5 degrés", params["text"][0])
+
+    @patch("DHT.appel.urlopen", side_effect=[reponse(FLOOD), reponse("Message queued")])
+    def test_flood_telegram_donc_whatsapp(self, urlopen):
+        alerter(self.incident)
+        appel, whatsapp = self.urls(urlopen)
+        self.assertEqual(appel.path, "/start.php")
+        self.assertEqual(whatsapp.path, "/whatsapp.php")
+        params = parse_qs(whatsapp.query)
+        self.assertEqual(params["phone"], ["+212600000000"])
+        self.assertEqual(params["apikey"], ["123456"])
+        self.assertIn("Incident numéro", params["text"][0])
+
+    @patch("DHT.appel.urlopen", side_effect=OSError("réseau coupé"))
+    def test_panne_reseau_ne_casse_pas_l_api(self, urlopen):
+        self.incident.cloturer(timezone.now())
+        with patch("DHT.appel.threading.Thread") as Thread:
+            # on exécute le "thread" tout de suite pour tester l'erreur réseau
+            Thread.side_effect = lambda target, args, daemon: Mock(start=lambda: target(*args))
+            r = self.envoyer(9)
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(Incident.objects.filter(en_cours=True).count(), 1)
+        self.assertEqual(urlopen.call_count, 2)   # appel raté puis WhatsApp raté, sans erreur
+
+    @override_settings(CALLMEBOT_USER="", CALLMEBOT_WHATSAPP_PHONE="", CALLMEBOT_WHATSAPP_APIKEY="")
+    @patch("DHT.appel.urlopen")
+    def test_pas_configure_pas_d_alerte(self, urlopen):
+        alerter(self.incident)
+        urlopen.assert_not_called()

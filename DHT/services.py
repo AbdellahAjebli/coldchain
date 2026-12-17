@@ -1,3 +1,4 @@
+from .appel import lancer_appel
 from .models import Incident
 
 # Plage normale inclusive : 2 à 8 °C
@@ -16,7 +17,9 @@ def traiter_mesure(mesure):
     if t < TEMP_MIN or t > TEMP_MAX:
         if i is None:
             # Hors plage et pas d'incident ouvert : on en crée un
-            Incident.objects.create(debut=mesure.date, temperature_min=t, temperature_max=t)
+            nouveau = Incident.objects.create(debut=mesure.date, temperature_min=t, temperature_max=t)
+            # Bonus : appel téléphonique, seulement à la création de l'incident
+            lancer_appel(nouveau)
         else:
             # Hors plage et incident déjà ouvert : on met à jour les extrêmes
             i.temperature_min = min(i.temperature_min, t)
