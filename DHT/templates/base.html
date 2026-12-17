@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titre %}Cold Chain{% endblock %}</title>
+  <style>
+    /* ---- Couleurs du site ---- */
+    :root {
+      --bleu: #0b5cad;
+      --bleu-fonce: #0a2540;
+      --fond: #eef3f8;
+      --texte: #1f2d3d;
+      --gris: #6b7c93;
+      --rouge: #e5484d;
+      --vert: #30a46c;
+      --orange: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; background: var(--fond); color: var(--texte); }
+    a { color: var(--bleu); }
+
+    /* ---- Barre du haut ---- */
+    header { background: var(--bleu-fonce); color: white; padding: 0 28px; height: 64px;
+             display: flex; align-items: center; justify-content: space-between; }
+    .logo { font-size: 20px; font-weight: bold; }
+    .logo span { color: #7cc4ff; }
+    nav a { color: #cfe3f7; text-decoration: none; margin: 0 10px; padding: 8px 12px; border-radius: 6px; }
+    nav a:hover, nav a.actif { background: rgba(255, 255, 255, .12); color: white; }
+    .utilisateur { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+    .role { background: #7cc4ff; color: var(--bleu-fonce); padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: bold; }
+
+    /* ---- Contenu ---- */
+    main { max-width: 1200px; margin: 24px auto; padding: 0 20px; }
+    h1 { margin: 0 0 16px; font-size: 26px; }
+    .carte { background: white; border-radius: 12px; padding: 20px; box-shadow: 0 2px 8px rgba(10, 37, 64, .08); }
+    .carte h3 { margin: 0 0 10px; font-size: 15px; color: var(--gris); text-transform: uppercase; letter-spacing: .5px; }
+    .grille { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 20px; }
+    .valeur { font-size: 44px; font-weight: bold; margin: 6px 0; }
+    .age { color: var(--gris); font-size: 14px; }
+    .bord-vert { border-left: 6px solid var(--vert); }
+    .bord-rouge { border-left: 6px solid var(--rouge); }
+    .bord-bleu { border-left: 6px solid var(--bleu); }
+
+    /* ---- Compteurs (mission 4) ---- */
+    .compteurs { display: flex; gap: 16px; margin-bottom: 20px; }
+    .compteur { background: white; border-radius: 12px; padding: 14px 20px; flex: 1;
+                box-shadow: 0 2px 8px rgba(10, 37, 64, .08); }
+    .compteur b { display: block; font-size: 28px; }
+    .compteur.rouge b { color: var(--rouge); }
+    .compteur.vert b { color: var(--vert); }
+
+    /* ---- Badges ---- */
+    .badge { white-space: nowrap; padding: 4px 12px; border-radius: 20px; color: white; font-size: 13px; font-weight: bold; }
+    .rouge-bg { background: var(--rouge); }
+    .vert-bg { background: var(--vert); }
+    .oui { color: var(--vert); font-weight: bold; }
+    .non { color: var(--rouge); font-weight: bold; }
+
+    /* ---- Tableaux ---- */
+    table { width: 100%; border-collapse: collapse; }
+    th { background: #f3f6fa; color: var(--gris); font-size: 13px; text-transform: uppercase; }
+    th, td { padding: 10px; text-align: left; border-bottom: 1px solid #e6ebf1; }
+    tr:hover td { background: #f8fbff; }
+
+    /* ---- Formulaires et boutons ---- */
+    button { background: var(--bleu); color: white; border: none; border-radius: 8px;
+             padding: 8px 16px; cursor: pointer; font-size: 14px; }
+    button:hover { opacity: .9; }
+    .btn-clair { background: rgba(255, 255, 255, .15); }
+    .btn-vert { background: var(--vert); }
+    .btn-rouge { background: var(--rouge); }
+    input, textarea { width: 100%; padding: 8px 10px; border: 1px solid #cdd7e1; border-radius: 8px; font: inherit; }
+    textarea { height: 60px; margin-bottom: 6px; }
+    .ack { display: inline-block; margin-right: 12px; }
+    .commentaire { background: #f3f6fa; border-radius: 8px; padding: 8px 12px; margin: 6px 0; font-size: 14px; }
+  </style>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  {% if user.is_authenticated %}
+  <header>
+    <div class="logo">❄ Cold<span>Chain</span></div>
+    <nav>
+      <a href="{% url 'dashboard' %}" {% if request.path == '/' %}class="actif"{% endif %}>Dashboard</a>
+      <a href="{% url 'incidents' %}" {% if request.path == '/incidents/' %}class="actif"{% endif %}>Incidents</a>
+      <a href="{% url 'graph_temp' %}">Graphe temp.</a>
+      <a href="{% url 'graph_hum' %}">Graphe hum.</a>
+    </nav>
+    <div class="utilisateur">
+      Bonjour {{ request.user.first_name|default:request.user.username }}
+      {% if profil %}<span class="role">{{ profil.get_role_display }}</span>{% endif %}
+      <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}<button class="btn-clair">Déconnexion</button>
+      </form>
+    </div>
+  </header>
+  {% endif %}
+  <main>
+    {% block contenu %}{% endblock %}
+  </main>
+</body>
+</html>

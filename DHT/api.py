@@ -1,36 +1,29 @@
+from django.db import transaction
+from rest_framework import generics
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
 from .models import Dht11
 from .serializers import DHT11serialize
-from rest_framework.decorators import api_view
-from rest_framework import generics
-from rest_framework.response import Response
-from django.core.mail import send_mail
-from django.conf import settings
-import telebot
+from .services import traiter_mesure
 
-@api_view(['GET'])
+
+# Mission 3 : la lecture des mesures est réservée aux utilisateurs connectés
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
 def Dlist(request):
     all_data = Dht11.objects.all()
     data = DHT11serialize(all_data, many=True).data
-    return Response({'data': data})
+    return Response({"data": data})
 
+
+# Route du capteur (ESP8266) : reste ouverte en local
 class Dhtviews(generics.CreateAPIView):
     queryset = Dht11.objects.all()
     serializer_class = DHT11serialize
 
+    @transaction.atomic
     def perform_create(self, serializer):
-        data = serializer.save()
-        temperature = data.temperature
-
-        if temperature > 25:
-            message = f"Alerte ! Temperature = {temperature} °C"
-
-            send_mail(
-                subject="Alerte Temperature",
-                message=message,
-                from_email=settings.EMAIL_HOST_USER,
-                recipient_list=["abdellah.ajebli1@gmail.com"],
-                fail_silently=False
-            )
-
-            bot = telebot.TeleBot(settings.TELEGRAM_TOKEN)
-            bot.send_message(settings.TELEGRAM_CHAT_ID, message)
+        mesure = serializer.save()
+        traiter_mesure(mesure)

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block titre %}Graphe {{ titre }}{% endblock %}
+{% block contenu %}
+<h1>{{ titre }} ({{ unite }})</h1>
+<div class="carte">
+  <h3>50 dernières mesures</h3>
+  <canvas id="graphe"></canvas>
+</div>
+
+{{ points|json_script:"donnees" }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+  const points = JSON.parse(document.getElementById("donnees").textContent);
+  new Chart(document.getElementById("graphe"), {
+    type: "line",
+    data: {
+      labels: points.map(p => p.date),
+      datasets: [{
+        label: "{{ titre }} ({{ unite }})",
+        data: points.map(p => p.valeur),
+        borderColor: "#0b5cad",
+        backgroundColor: "rgba(11, 92, 173, 0.1)",
+        fill: true,
+        tension: 0.3
+      }]
+    }
+  });
+</script>
+{% endblock %}

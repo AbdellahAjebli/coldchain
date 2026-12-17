@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block titre %}Incidents{% endblock %}
+{% block contenu %}
+<h1>Incidents Cold Chain</h1>
+
+<!-- Mission 4 : compteurs -->
+<div class="compteurs">
+  <div class="compteur rouge">Ouverts <b>{{ nb_ouverts }}</b></div>
+  <div class="compteur vert">Clôturés <b>{{ nb_clotures }}</b></div>
+  <div class="compteur">Connecté en tant que <b style="font-size:18px">{{ profil.get_role_display }}</b></div>
+</div>
+
+<!-- Mission 1 : tableau avec badges et Oui/Non -->
+<div class="carte">
+<table>
+  <tr>
+    <th>N°</th><th>État</th><th>Début</th><th>Fin</th><th>Min / Max</th><th>Durée</th>
+    <th>ACK1</th><th>ACK2</th><th>ACK3</th><th>Messages</th><th>Acquitter</th>
+  </tr>
+  {% for i in incidents %}
+  <tr>
+    <td>{{ i.id }}</td>
+    <td>
+      {% if i.en_cours %}<span class="badge rouge-bg">En cours</span>
+      {% else %}<span class="badge vert-bg">Clôturé</span>{% endif %}
+    </td>
+    <td>{{ i.debut|date:"d/m/Y H:i:s" }}</td>
+    <td>{{ i.fin|date:"d/m/Y H:i:s"|default:"En cours" }}</td>
+    <td>{{ i.temperature_min }} / {{ i.temperature_max }} °C</td>
+    <td>{{ i.duree|default_if_none:"Non terminée" }}</td>
+    <td class="{{ i.ack1|yesno:'oui,non' }}">{{ i.ack1|yesno:"Oui,Non" }}</td>
+    <td class="{{ i.ack2|yesno:'oui,non' }}">{{ i.ack2|yesno:"Oui,Non" }}</td>
+    <td class="{{ i.ack3|yesno:'oui,non' }}">{{ i.ack3|yesno:"Oui,Non" }}</td>
+    <td>
+      {% if i.message1 %}<div class="commentaire"><b>Tech</b> : {{ i.message1 }}</div>{% endif %}
+      {% if i.message2 %}<div class="commentaire"><b>Manager</b> : {{ i.message2 }}</div>{% endif %}
+      {% if i.message3 %}<div class="commentaire"><b>CEO</b> : {{ i.message3 }}</div>{% endif %}
+    </td>
+    <td style="min-width: 200px">
+      <!-- Mission 2 : formulaire caché si mon rôle a déjà acquitté -->
+      {% if i.deja_acquitte %}
+        <span class="oui">✔ Déjà acquitté</span>
+      {% else %}
+        <form method="post" action="{% url 'ack' i.pk %}">
+          {% csrf_token %}
+          <textarea name="message" placeholder="Votre message"></textarea>
+          <button>Acquitter</button>
+        </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% empty %}
+  <tr><td colspan="11">Aucun incident.</td></tr>
+  {% endfor %}
+</table>
+</div>
+{% endblock %}

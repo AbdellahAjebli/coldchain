@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block titre %}Dashboard Cold Chain{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="60">{% endblock %}
+{% block contenu %}
+
+<!-- Compteurs (mission 4) -->
+<div class="compteurs">
+  <div class="compteur rouge">Incidents ouverts <b>{{ nb_ouverts }}</b></div>
+  <div class="compteur vert">Incidents clôturés <b>{{ nb_clotures }}</b></div>
+  <div class="compteur">Plage normale <b>2 à 8 °C</b></div>
+</div>
+
+<div class="grille">
+  <!-- Carte température : bord vert si normale, rouge sinon -->
+  {% if derniere_temp and derniere_temp.temperature >= 2 and derniere_temp.temperature <= 8 %}
+  <div class="carte bord-vert">
+  {% else %}
+  <div class="carte bord-rouge">
+  {% endif %}
+    <h3>Température <a href="{% url 'graph_temp' %}" title="Voir le graphe">📈</a></h3>
+    {% if derniere_temp %}
+      <div class="valeur">{{ derniere_temp.temperature }} °C</div>
+      <div class="age">il y a {{ derniere_temp.date|timesince }}</div>
+    {% else %}
+      <div class="valeur">--</div>
+    {% endif %}
+  </div>
+
+  <!-- Carte humidité -->
+  <div class="carte bord-bleu">
+    <h3>Humidité <a href="{% url 'graph_hum' %}" title="Voir le graphe">📈</a></h3>
+    {% if derniere_hum %}
+      <div class="valeur">{{ derniere_hum.humidity }} %</div>
+      <div class="age">il y a {{ derniere_hum.date|timesince }}</div>
+    {% else %}
+      <div class="valeur">--</div>
+    {% endif %}
+  </div>
+
+  <!-- Gestion de l'incident en cours -->
+  {% if incident %}
+  <div class="carte bord-rouge">
+    <h3>Gestion incident</h3>
+    <p><span class="badge rouge-bg">Incident {{ incident.id }} en cours</span></p>
+    <p>Âge : <b>{{ incident.debut|timesince }}</b> (depuis {{ incident.debut|date:"H:i" }})<br>
+       Min : <b>{{ incident.temperature_min }} °C</b> / Max : <b>{{ incident.temperature_max }} °C</b></p>
+    <p>
+      <label class="ack"><input type="checkbox" disabled {% if incident.ack1 %}checked{% endif %} style="width:auto"> ACK1 Tech</label>
+      <label class="ack"><input type="checkbox" disabled {% if incident.ack2 %}checked{% endif %} style="width:auto"> ACK2 Manager</label>
+      <label class="ack"><input type="checkbox" disabled {% if incident.ack3 %}checked{% endif %} style="width:auto"> ACK3 CEO</label>
+    </p>
+    <b>Commentaires</b>
+    {% for c in commentaires %}
+      <div class="commentaire"><b>{{ c.role }}</b> : {{ c.message }}</div>
+    {% empty %}
+      <div class="commentaire">Aucun commentaire</div>
+    {% endfor %}
+    <p><a href="{% url 'incidents' %}">Acquitter l'incident →</a></p>
+  </div>
+  {% else %}
+  <div class="carte bord-vert">
+    <h3>Gestion incident</h3>
+    <p><span class="badge vert-bg">Aucun incident en cours</span></p>
+    <p class="age">La température est dans la plage normale.</p>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Graphe température / temps + tableau des mesures -->
+<div class="grille" style="grid-template-columns: 2fr 1fr; margin-top: 20px;">
+  <div class="carte">
+    <h3>Température en fonction du temps</h3>
+    <canvas id="graphe"></canvas>
+  </div>
+  <div class="carte">
+    <h3>Dernières mesures</h3>
+    <table>
+      <tr><th>Date</th><th>Temp</th><th>Hum</th></tr>
+      {% for m in mesures %}
+        <tr>
+          <td>{{ m.date|date:"d/m H:i" }}</td>
+          <td>{{ m.temperature|default_if_none:"null" }} °C</td>
+          <td>{{ m.humidity|default_if_none:"null" }} %</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="3">Aucune mesure</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<!-- Commande de la LED par MQTT (ancien projet IOT_MQTT) -->
+<div class="carte" style="margin-top: 20px;">
+  <h3>Commande LED (MQTT)</h3>
+  <form method="post" action="{% url 'led' 'ON' %}" style="display:inline">
+    {% csrf_token %}<button class="btn-vert">LED ON</button>
+  </form>
+  <form method="post" action="{% url 'led' 'OFF' %}" style="display:inline">
+    {% csrf_token %}<button class="btn-rouge">LED OFF</button>
+  </form>
+</div>
+
+{{ graphe|json_script:"donnees" }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+  const donnees = JSON.parse(document.getElementById("donnees").textContent);
+  new Chart(document.getElementById("graphe"), {
+    type: "line",
+    data: {
+      labels: donnees.map(d => d.date),
+      datasets: [{
+        label: "Température (°C)",
+        data: donnees.map(d => d.temp),
+        borderColor: "#0b5cad",
+        backgroundColor: "rgba(11, 92, 173, 0.1)",
+        fill: true,
+        tension: 0.3
+      }]
+    }
+  });
+</script>
+{% endblock %}
