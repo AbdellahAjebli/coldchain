@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block titre %}Graphe {{ titre }}{% endblock %}
 {% block contenu %}
+<h1>{{ titre }} ({{ unite }})</h1>
 <div class="carte">
-  <h2>{{ titre }} ({{ unite }}) — 50 dernières mesures</h2>
+  <h3>50 dernières mesures</h3>
   <canvas id="graphe"></canvas>
 </div>
 
@@ -14,7 +15,14 @@
     type: "line",
     data: {
       labels: points.map(p => p.date),
-      datasets: [{ label: "{{ titre }} ({{ unite }})", data: points.map(p => p.valeur), borderColor: "#1f3b57" }]
+      datasets: [{
+        label: "{{ titre }} ({{ unite }})",
+        data: points.map(p => p.valeur),
+        borderColor: "#0b5cad",
+        backgroundColor: "rgba(11, 92, 173, 0.1)",
+        fill: true,
+        tension: 0.3
+      }]
     }
   });
 </script>

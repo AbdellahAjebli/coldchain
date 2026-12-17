@@ -3,15 +3,20 @@
 {% block head %}<meta http-equiv="refresh" content="60">{% endblock %}
 {% block contenu %}
 
-<p class="compteurs">
-  <span>Incidents ouverts : <b>{{ nb_ouverts }}</b></span>
-  <span>Incidents clôturés : <b>{{ nb_clotures }}</b></span>
-  <span>Plage normale : 2 à 8 °C</span>
-</p>
+<!-- Compteurs (mission 4) -->
+<div class="compteurs">
+  <div class="compteur rouge">Incidents ouverts <b>{{ nb_ouverts }}</b></div>
+  <div class="compteur vert">Incidents clôturés <b>{{ nb_clotures }}</b></div>
+  <div class="compteur">Plage normale <b>2 à 8 °C</b></div>
+</div>
 
 <div class="grille">
-  <!-- Carte température -->
-  <div class="carte">
+  <!-- Carte température : bord vert si normale, rouge sinon -->
+  {% if derniere_temp and derniere_temp.temperature >= 2 and derniere_temp.temperature <= 8 %}
+  <div class="carte bord-vert">
+  {% else %}
+  <div class="carte bord-rouge">
+  {% endif %}
     <h3>Température <a href="{% url 'graph_temp' %}" title="Voir le graphe">📈</a></h3>
     {% if derniere_temp %}
       <div class="valeur">{{ derniere_temp.temperature }} °C</div>
@@ -22,7 +27,7 @@
   </div>
 
   <!-- Carte humidité -->
-  <div class="carte">
+  <div class="carte bord-bleu">
     <h3>Humidité <a href="{% url 'graph_hum' %}" title="Voir le graphe">📈</a></h3>
     {% if derniere_hum %}
       <div class="valeur">{{ derniere_hum.humidity }} %</div>
@@ -33,34 +38,36 @@
   </div>
 
   <!-- Gestion de l'incident en cours -->
-  <div class="carte">
+  {% if incident %}
+  <div class="carte bord-rouge">
     <h3>Gestion incident</h3>
-    {% if incident %}
-      <p><span class="badge rouge">Incident {{ incident.id }} en cours</span></p>
-      <p>Âge : {{ incident.debut|timesince }} (depuis {{ incident.debut|date:"H:i" }})</p>
-      <p>Min : {{ incident.temperature_min }} °C / Max : {{ incident.temperature_max }} °C</p>
-      <p>
-        <label><input type="checkbox" disabled {% if incident.ack1 %}checked{% endif %}> ACK1 (Tech)</label>
-        <label><input type="checkbox" disabled {% if incident.ack2 %}checked{% endif %}> ACK2 (Manager)</label>
-        <label><input type="checkbox" disabled {% if incident.ack3 %}checked{% endif %}> ACK3 (CEO)</label>
-      </p>
-      <b>Commentaires</b>
-      <ul>
-        {% for c in commentaires %}
-          <li>{{ c.role }} : {{ c.message }}</li>
-        {% empty %}
-          <li>Aucun commentaire</li>
-        {% endfor %}
-      </ul>
-      <a href="{% url 'incidents' %}">Acquitter</a>
-    {% else %}
-      <p><span class="badge vert">Aucun incident en cours</span></p>
-    {% endif %}
+    <p><span class="badge rouge-bg">Incident {{ incident.id }} en cours</span></p>
+    <p>Âge : <b>{{ incident.debut|timesince }}</b> (depuis {{ incident.debut|date:"H:i" }})<br>
+       Min : <b>{{ incident.temperature_min }} °C</b> / Max : <b>{{ incident.temperature_max }} °C</b></p>
+    <p>
+      <label class="ack"><input type="checkbox" disabled {% if incident.ack1 %}checked{% endif %} style="width:auto"> ACK1 Tech</label>
+      <label class="ack"><input type="checkbox" disabled {% if incident.ack2 %}checked{% endif %} style="width:auto"> ACK2 Manager</label>
+      <label class="ack"><input type="checkbox" disabled {% if incident.ack3 %}checked{% endif %} style="width:auto"> ACK3 CEO</label>
+    </p>
+    <b>Commentaires</b>
+    {% for c in commentaires %}
+      <div class="commentaire"><b>{{ c.role }}</b> : {{ c.message }}</div>
+    {% empty %}
+      <div class="commentaire">Aucun commentaire</div>
+    {% endfor %}
+    <p><a href="{% url 'incidents' %}">Acquitter l'incident →</a></p>
   </div>
+  {% else %}
+  <div class="carte bord-vert">
+    <h3>Gestion incident</h3>
+    <p><span class="badge vert-bg">Aucun incident en cours</span></p>
+    <p class="age">La température est dans la plage normale.</p>
+  </div>
+  {% endif %}
 </div>
 
 <!-- Graphe température / temps + tableau des mesures -->
-<div class="grille" style="grid-template-columns: 2fr 1fr; margin-top: 16px;">
+<div class="grille" style="grid-template-columns: 2fr 1fr; margin-top: 20px;">
   <div class="carte">
     <h3>Température en fonction du temps</h3>
     <canvas id="graphe"></canvas>
@@ -68,12 +75,12 @@
   <div class="carte">
     <h3>Dernières mesures</h3>
     <table>
-      <tr><th>Date</th><th>Temp (°C)</th><th>Hum (%)</th></tr>
+      <tr><th>Date</th><th>Temp</th><th>Hum</th></tr>
       {% for m in mesures %}
         <tr>
           <td>{{ m.date|date:"d/m H:i" }}</td>
-          <td>{{ m.temperature|default_if_none:"null" }}</td>
-          <td>{{ m.humidity|default_if_none:"null" }}</td>
+          <td>{{ m.temperature|default_if_none:"null" }} °C</td>
+          <td>{{ m.humidity|default_if_none:"null" }} %</td>
         </tr>
       {% empty %}
         <tr><td colspan="3">Aucune mesure</td></tr>
@@ -83,13 +90,13 @@
 </div>
 
 <!-- Commande de la LED par MQTT (ancien projet IOT_MQTT) -->
-<div class="carte" style="margin-top: 16px;">
+<div class="carte" style="margin-top: 20px;">
   <h3>Commande LED (MQTT)</h3>
   <form method="post" action="{% url 'led' 'ON' %}" style="display:inline">
-    {% csrf_token %}<button>LED ON</button>
+    {% csrf_token %}<button class="btn-vert">LED ON</button>
   </form>
   <form method="post" action="{% url 'led' 'OFF' %}" style="display:inline">
-    {% csrf_token %}<button>LED OFF</button>
+    {% csrf_token %}<button class="btn-rouge">LED OFF</button>
   </form>
 </div>
 
@@ -101,7 +108,14 @@
     type: "line",
     data: {
       labels: donnees.map(d => d.date),
-      datasets: [{ label: "Température (°C)", data: donnees.map(d => d.temp), borderColor: "#c62828" }]
+      datasets: [{
+        label: "Température (°C)",
+        data: donnees.map(d => d.temp),
+        borderColor: "#0b5cad",
+        backgroundColor: "rgba(11, 92, 173, 0.1)",
+        fill: true,
+        tension: 0.3
+      }]
     }
   });
 </script>

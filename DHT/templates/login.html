@@ -1,8 +1,19 @@
 {% extends "base.html" %}
 {% block titre %}Connexion{% endblock %}
+{% block head %}
+<style>
+  body { background: linear-gradient(135deg, #0a2540, #0b5cad); min-height: 100vh; }
+  .boite { max-width: 380px; margin: 90px auto; }
+  .boite h1 { text-align: center; }
+  .boite p { margin: 0 0 14px; }
+  .boite label { display: block; font-size: 14px; color: #6b7c93; margin-bottom: 4px; }
+  .boite button { width: 100%; padding: 12px; font-size: 16px; }
+  .errorlist { color: #e5484d; list-style: none; padding: 0; }
+</style>
+{% endblock %}
 {% block contenu %}
-<div class="carte" style="max-width: 360px; margin: 60px auto;">
-  <h1>Connexion Cold Chain</h1>
+<div class="carte boite">
+  <h1>❄ Connexion Cold Chain</h1>
   <form method="post">
     {% csrf_token %}
     {{ form.as_p }}
