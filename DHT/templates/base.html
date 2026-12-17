@@ -89,7 +89,7 @@
       <a href="{% url 'incidents' %}" {% if request.path == '/incidents/' %}class="actif"{% endif %}>Incidents</a>
       <a href="{% url 'graph_temp' %}">Graphe temp.</a>
       <a href="{% url 'graph_hum' %}">Graphe hum.</a>
-      {% if user.is_staff or user.is_superuser %}
+      {% if user.operateur.role == 'CEO' %}
         <a href="{% url 'comptes' %}" {% if '/comptes/' in request.path %}class="actif"{% endif %}>Comptes</a>
       {% endif %}
     </nav>

@@ -45,10 +45,20 @@ class Operateur(models.Model):
         CEO = "CEO", "CEO"
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
-    role = models.CharField(max_length=10, choices=Role.choices, unique=True)
+    # Plusieurs TECH et MANAGER sont autorisés (plus de unique=True sur le rôle)
+    role = models.CharField(max_length=10, choices=Role.choices)
     telephone = models.CharField(max_length=25)
     token_telegram = models.CharField(max_length=200, blank=True)
     chat_id_telegram = models.CharField(max_length=50, blank=True)
+
+    class Meta:
+        constraints = [
+            # Un seul CEO : index unique sur "role" limité aux lignes où role = CEO.
+            # La base de données refuse donc un deuxième CEO, même hors de l'interface.
+            models.UniqueConstraint(
+                fields=["role"], condition=models.Q(role="CEO"), name="un_seul_ceo"
+            ),
+        ]
 
     def __str__(self):
         return self.user.username

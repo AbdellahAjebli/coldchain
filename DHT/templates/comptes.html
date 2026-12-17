@@ -12,8 +12,7 @@
     <td>{{ u.username }}</td>
     <td>{{ u.first_name }} {{ u.last_name }}</td>
     <td>
-      {% if u.is_staff or u.is_superuser %}<b>Administrateur</b>
-      {% elif u.profil %}{{ u.profil.role }}
+      {% if u.profil %}<b>{{ u.profil.role }}</b>
       {% else %}<span class="non">Aucun profil</span>{% endif %}
     </td>
     <td>{{ u.profil.telephone|default:"" }}</td>
@@ -22,7 +21,7 @@
       {% else %}<span class="badge rouge-bg">Désactivé</span>{% endif %}
     </td>
     <td>
-      {% if not u.is_staff and not u.is_superuser %}
+      {% if u.gerable %}
         <a href="{% url 'modifier_compte' u.pk %}">Modifier</a>
         <form method="post" action="{% url 'activer_compte' u.pk %}" style="display:inline">
           {% csrf_token %}

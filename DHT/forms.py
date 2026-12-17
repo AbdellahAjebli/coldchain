@@ -20,20 +20,27 @@ class ConnexionForm(AuthenticationForm):
             user = User.objects.filter(username=username).first()
             if user and not user.is_active and user.check_password(password):
                 raise forms.ValidationError(
-                    "Votre compte est désactivé. Contactez l'administrateur.",
+                    "Votre compte est désactivé. Contactez le CEO.",
                     code="inactive",
                 )
             raise
 
 
+# Rôles que le CEO peut attribuer : il n'y a qu'un seul CEO, créé avec "creer_ceo"
+ROLES_ATTRIBUABLES = [
+    (Operateur.Role.TECH, Operateur.Role.TECH.label),
+    (Operateur.Role.MANAGER, Operateur.Role.MANAGER.label),
+]
+
+
 class CompteForm(forms.Form):
-    """Création ou modification d'un compte opérateur par l'administrateur."""
+    """Création ou modification d'un compte TECH ou MANAGER par le CEO."""
 
     username = forms.CharField(label="Nom d'utilisateur", max_length=150)
     first_name = forms.CharField(label="Prénom", max_length=150, required=False)
     last_name = forms.CharField(label="Nom", max_length=150, required=False)
     password = forms.CharField(label="Mot de passe", widget=forms.PasswordInput, required=False)
-    role = forms.ChoiceField(label="Rôle", choices=Operateur.Role.choices)
+    role = forms.ChoiceField(label="Rôle", choices=ROLES_ATTRIBUABLES)
     telephone = forms.CharField(label="Téléphone", max_length=25)
     is_active = forms.BooleanField(label="Compte actif", required=False, initial=True)
 
@@ -54,18 +61,6 @@ class CompteForm(forms.Form):
         if autres.exists():
             raise forms.ValidationError("Ce nom d'utilisateur existe déjà.")
         return username
-
-    def clean_role(self):
-        # Le modèle impose un seul opérateur par rôle (role unique=True) :
-        # on affiche une erreur claire au lieu d'une erreur de base de données.
-        role = self.cleaned_data["role"]
-        autres = Operateur.objects.filter(role=role)
-        if self.user:
-            autres = autres.exclude(user=self.user)
-        deja = autres.first()
-        if deja:
-            raise forms.ValidationError(f"Le rôle {role} est déjà attribué à {deja.user.username}.")
-        return role
 
     def clean(self):
         donnees = super().clean()
