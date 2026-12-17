@@ -30,6 +30,19 @@ La commande demande le nom d'utilisateur, le téléphone et le mot de passe (tap
 Le compte CEO n'est **pas** superutilisateur : ses droits viennent de son rôle CEO.
 Si un CEO existe déjà, la commande refuse d'en créer un deuxième.
 
+**Compte déjà existant** (par exemple créé avant avec `createsuperuser`) : lancer `creer_ceo` avec ce même nom.
+La commande demande confirmation (`o`), puis lui donne le rôle CEO. Son mot de passe ne change pas.
+
+```
+python manage.py creer_ceo
+Nom d'utilisateur du CEO : abdellah
+Téléphone : 0687654321
+Le compte abdellah existe déjà (aucun rôle actuellement). Lui donner le rôle CEO ? (o/n) : o
+```
+
+Se déconnecter puis se reconnecter : le menu **Comptes** apparaît.
+Tant qu'un compte n'a pas de rôle, un bandeau rouge l'explique en haut de chaque page.
+
 `createsuperuser` reste possible pour l'interface technique `/admin/` de Django, mais un superutilisateur sans rôle CEO n'a pas accès à la page **Comptes**.
 
 ### 3. Lancer le serveur
@@ -93,6 +106,15 @@ python manage.py mqtt_subscriber
 Topic : `sensors/<id>/dht11` (ex. `sensors/esp8266-001/dht11`), message : `{"temperature": 5.2, "humidity": 60}`.
 Test sans ESP : `mosquitto_pub -h 127.0.0.1 -t sensors/esp8266-001/dht11 -m "{\"temperature\": 5.2, \"humidity\": 60}"`
 
+**Important** : il faut donc **deux terminaux ouverts en même temps** (avec le venv activé dans chacun) :
+
+| Terminal 1 | Terminal 2 |
+|---|---|
+| `python manage.py runserver` | `python manage.py mqtt_subscriber` |
+
+Si le dashboard affiche « Données anciennes » ou « Aucune donnée », c'est que le terminal 2 n'est pas lancé,
+que Mosquitto est arrêté, ou que l'ESP ne publie plus. Le dashboard affiche alors un encadré avec ces vérifications.
+
 Le subscriber n'est **pas** lancé automatiquement par `runserver` (pas de doublon). Il ne fait que recevoir les mesures, il ne commande aucune LED.
 
 ### 6. Dashboard en temps réel
@@ -138,7 +160,7 @@ python manage.py test DHT
 - `DHT/api.py` : `Dlist` protégée par `IsAuthenticated`, `Dhtviews.perform_create` appelle `traiter_mesure` dans une transaction. Les envois réels d'email/Telegram ont été retirés (règle du TP : pas de notifications réelles).
 - `DHT/views.py` : dashboard, latest_json, live_json, graph_temp, graph_hum, incidents, acquitter, gestion des comptes réservée au CEO (comptes, creer_compte, modifier_compte, activer_compte).
 - `DHT/migrations/0004_un_seul_ceo.py` : retire `unique=True` sur le rôle et ajoute la contrainte `un_seul_ceo` (index unique partiel : un seul CEO).
-- `DHT/management/commands/creer_ceo.py` : création sûre du premier CEO (mot de passe demandé au clavier).
+- `DHT/management/commands/creer_ceo.py` : création sûre du premier CEO (mot de passe demandé au clavier), ou promotion d'un compte existant après confirmation.
 - `DHT/forms.py` : `ConnexionForm` (message « compte désactivé ») et `CompteForm` (création/modification d'un compte TECH ou MANAGER).
 - `DHT/templates/` : `base.html`, `login.html`, `dashboard.html`, `incidents.html`, `graph.html`, `comptes.html`, `compte_form.html`, `refuse.html`.
 - `DHT/management/commands/mqtt_subscriber.py` : repris de IOT_MQTT, il passe aussi par `traiter_mesure` (réception uniquement).

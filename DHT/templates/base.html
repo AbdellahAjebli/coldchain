@@ -104,6 +104,19 @@
   {% endif %}
   <main>
     {% for m in messages %}<div class="message-info">{{ m }}</div>{% endfor %}
+    {% if user.is_authenticated and not user.operateur %}
+      <!-- Compte sans profil Operateur : on explique quoi faire -->
+      <div class="erreur" style="margin-bottom: 16px">
+        Votre compte <b>{{ user.username }}</b> n'a pas de rôle (TECH, MANAGER ou CEO) :
+        la page Incidents et le menu Comptes ne sont pas accessibles.
+        {% if user.is_superuser %}
+          Pour faire de ce compte le CEO, arrêtez le serveur et lancez
+          <code>python manage.py creer_ceo</code> avec le nom <b>{{ user.username }}</b>, puis reconnectez-vous.
+        {% else %}
+          Demandez au CEO de vous attribuer un rôle.
+        {% endif %}
+      </div>
+    {% endif %}
     {% block contenu %}{% endblock %}
   </main>
 </body>

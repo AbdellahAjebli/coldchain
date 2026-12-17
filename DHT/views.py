@@ -190,7 +190,12 @@ def ceo_requis(vue):
     @login_required
     def verif(request, *args, **kwargs):
         if not est_ceo(request.user):
-            return page_refusee(request, "Seul le CEO peut gérer les comptes.")
+            message = "Seul le CEO peut gérer les comptes."
+            if request.user.is_superuser:
+                message += (" Un superutilisateur n'est pas CEO : lancez "
+                            "« python manage.py creer_ceo » avec votre nom d'utilisateur "
+                            "pour lui donner le rôle CEO.")
+            return page_refusee(request, message)
         return vue(request, *args, **kwargs)
     return verif
 
