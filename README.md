@@ -118,7 +118,7 @@ prévient l'opérateur grâce au service gratuit [CallMeBot](https://www.callmeb
 
 ### Activer le message WhatsApp de secours
 
-1. Ouvrir https://www.callmebot.com/blog/free-api-whatsapp-messages/ et enregistrer dans ses contacts
+1. Ouvrir https://www.callmebot.com/?p=4333 et enregistrer dans ses contacts
    le numéro du bot affiché sur la page (il commence par +34).
 2. Lui envoyer sur WhatsApp : `I allow callmebot to send me messages`
 3. Le bot répond avec votre **APIKEY** (sinon, réessayer 24 h plus tard).
