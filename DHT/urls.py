@@ -11,8 +11,10 @@ urlpatterns = [
     path("latest/", views.latest_json, name="latest"),
     path("graph/temp/", views.graph_temp, name="graph_temp"),
     path("graph/hum/", views.graph_hum, name="graph_hum"),
+    path("mesures.csv", views.export_mesures_csv, name="export_mesures"),
     path("incidents/", views.incidents, name="incidents"),
     path("incidents/<int:pk>/ack/", views.acquitter, name="ack"),
+    path("incidents.csv", views.export_incidents_csv, name="export_incidents"),
     path("live/", views.live_json, name="live"),
 
     # Gestion des comptes (administrateur uniquement)
