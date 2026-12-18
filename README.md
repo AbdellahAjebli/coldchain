@@ -6,7 +6,104 @@ Projet final qui regroupe :
 - toutes les parties du TP *Cold_Chain_TP_final* (A, B et C),
 - le dashboard dessiné au tableau (cartes Temp/Hum avec âge, gestion de l'incident avec ACK1/2/3 et commentaires, graphe température/temps, tableau date/temp).
 
-## Lancer le projet (Windows)
+## Lancer avec Docker (une seule commande)
+
+Tout le projet tourne dans 3 conteneurs :
+
+| Service | Rôle | Port publié |
+|---|---|---|
+| `web` | Django (gunicorn + fichiers statiques via WhiteNoise). Applique les migrations à chaque démarrage. | **80** |
+| `mosquitto` | Broker MQTT (Mosquitto 2) où l'ESP publie ses mesures | **1883** |
+| `mqtt` | `python manage.py mqtt_subscriber`, branché sur le broker `mosquitto` du compose | aucun |
+
+La base SQLite est dans le volume Docker `sqlite_data` : elle est conservée quand on arrête, reconstruit ou relance les conteneurs.
+
+### En local (PC avec Docker Desktop)
+
+```
+cp .env.example .env          # sous Windows : copy .env.example .env
+```
+
+Ouvrir `.env` et remplir au minimum `DJANGO_SECRET_KEY` (une longue chaîne aléatoire, par exemple `openssl rand -hex 32`).
+Pour que l'ESP joigne le PC, ajouter l'IP du PC dans `DJANGO_ALLOWED_HOSTS` (ex. `localhost,127.0.0.1,192.168.1.20`).
+Si le port 80 est déjà pris sur le PC, mettre par exemple `WEB_PORT=8000`.
+
+```
+docker compose up -d --build
+```
+
+Le site est alors sur `http://localhost/` (ou `http://localhost:<WEB_PORT>/`).
+
+### Sur une VM Azure Ubuntu (compte étudiant)
+
+1. Créer une VM **Ubuntu Server 22.04 ou 24.04** (la taille B1s suffit) avec une IP publique.
+2. Dans le portail Azure : VM → **Réseau** (Networking) → **Ajouter une règle de port entrant**, et ouvrir :
+
+   | Port | Protocole | Pour quoi |
+   |---|---|---|
+   | 22 | TCP | SSH (connexion à la VM) |
+   | 80 | TCP | Site web Django |
+   | 1883 | TCP | MQTT (l'ESP envoie ses mesures) |
+
+3. Se connecter en SSH, cloner le dépôt et lancer le script :
+
+   ```
+   ssh <utilisateur>@<IP_PUBLIQUE_DE_LA_VM>
+   git clone https://github.com/AbdellahAjebli/coldchain.git
+   cd coldchain
+   bash deploy.sh
+   ```
+
+`deploy.sh` installe Docker (dépôt officiel), crée `.env` avec une clé secrète aléatoire et l'IP publique de la VM dans `DJANGO_ALLOWED_HOSTS`, puis lance `docker compose up -d --build`.
+On peut le relancer sans risque, par exemple après un `git pull` : `.env` et la base sont gardés.
+
+Le site est ensuite sur `http://<IP_PUBLIQUE_DE_LA_VM>/`.
+
+### Créer le CEO (une seule fois)
+
+```
+docker compose exec web python manage.py creer_ceo
+```
+
+(Sur la VM, juste après `deploy.sh`, il faut peut-être `sudo docker compose ...` tant qu'on ne s'est pas reconnecté en SSH.)
+La suite (comptes TECH / MANAGER) se fait dans le site, comme décrit plus bas.
+
+### IP à mettre dans l'ESP
+
+Dans le code Arduino de l'ESP8266, le serveur MQTT est **l'IP publique de la VM Azure**, port **1883** :
+
+```cpp
+const char* mqtt_server = "20.xx.xx.xx";   // IP publique de la VM (en local : IP du PC)
+const int   mqtt_port   = 1883;
+// topic : sensors/esp8266-001/dht11   message : {"temperature":12.8,"humidity":59.2}
+```
+
+En local, mettre l'IP du PC sur le Wi-Fi (`ipconfig`), pas `localhost`.
+Si l'ESP envoie en HTTP plutôt qu'en MQTT : `POST http://<IP>/api/post` (port 80, plus 8000).
+
+Test sans ESP, depuis la VM :
+
+```
+docker compose exec mosquitto mosquitto_pub -h localhost -t sensors/esp8266-001/dht11 -m '{"temperature": 5.2, "humidity": 60}'
+docker compose logs mqtt          # doit afficher « Mesure enregistrée : 5.2 °C / 60 % »
+```
+
+### Commandes utiles
+
+| Commande | Effet |
+|---|---|
+| `docker compose ps` | État des conteneurs |
+| `docker compose logs -f web` (ou `mqtt`, `mosquitto`) | Voir les logs |
+| `docker compose restart mqtt` | Relancer le subscriber |
+| `git pull && docker compose up -d --build` | Mettre à jour le code |
+| `docker compose down` | Tout arrêter (la base est gardée) |
+| `docker compose down -v` | Tout arrêter **et effacer la base** |
+| `docker compose exec web python manage.py test DHT` | Lancer les tests dans le conteneur |
+
+**Sécurité** : le broker accepte les connexions sans mot de passe (`mosquitto/mosquitto.conf`) et `/api/post` est ouvert, comme dans le TP.
+Sur une IP publique, n'importe qui peut donc envoyer de fausses mesures : voir la remarque de la Mission 3 plus bas.
+
+## Lancer le projet sans Docker (Windows)
 
 ### 1. Installation
 
