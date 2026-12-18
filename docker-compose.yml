@@ -1,19 +1,54 @@
+# Lancement de tout le projet :  docker compose up -d --build
+# Réglages dans le fichier .env (copier .env.example).
+
+x-django: &django
+  build: .
+  image: coldchain-web
+  restart: unless-stopped
+  env_file:
+    - .env
+  environment: &django-env
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Mettre DJANGO_SECRET_KEY dans .env}
+    DJANGO_DEBUG: ${DJANGO_DEBUG:-False}
+    DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+    DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
+    SQLITE_PATH: /data/db.sqlite3
+    # Dans le compose, le broker s'appelle "mosquitto" (pas 127.0.0.1)
+    MQTT_HOST: mosquitto
+    MQTT_PORT: "1883"
+  volumes:
+    - sqlite_data:/data
+
 services:
   web:
-    build: .
-    restart: unless-stopped
-    env_file:
-      - .env
-    environment:
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
-      DJANGO_DEBUG: ${DJANGO_DEBUG:-False}
-      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
-      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
-      SQLITE_PATH: /data/db.sqlite3
+    <<: *django
     ports:
-      - "8000:8000"
+      - "${WEB_PORT:-80}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  mqtt:
+    <<: *django
+    command: ["python", "manage.py", "mqtt_subscriber"]
+    depends_on:
+      web:
+        condition: service_healthy   # attend que les migrations soient faites
+      mosquitto:
+        condition: service_started
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "${MQTT_PUBLIC_PORT:-1883}:1883"
     volumes:
-      - sqlite_data:/data
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_data:/mosquitto/data
 
 volumes:
   sqlite_data:
+  mosquitto_data:
