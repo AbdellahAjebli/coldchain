@@ -87,8 +87,8 @@
     <nav>
       <a href="{% url 'dashboard' %}" {% if request.path == '/' %}class="actif"{% endif %}>Dashboard</a>
       <a href="{% url 'incidents' %}" {% if request.path == '/incidents/' %}class="actif"{% endif %}>Incidents</a>
-      <a href="{% url 'graph_temp' %}">Graphe temp.</a>
-      <a href="{% url 'graph_hum' %}">Graphe hum.</a>
+      <a href="{% url 'graph_temp' %}" {% if request.path == '/graph/temp/' %}class="actif"{% endif %}>Graphe temp.</a>
+      <a href="{% url 'graph_hum' %}" {% if request.path == '/graph/hum/' %}class="actif"{% endif %}>Graphe hum.</a>
       {% if user.operateur.role == 'CEO' %}
         <a href="{% url 'comptes' %}" {% if '/comptes/' in request.path %}class="actif"{% endif %}>Comptes</a>
       {% endif %}

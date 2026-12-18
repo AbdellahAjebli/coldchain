@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% block titre %}Incidents{% endblock %}
 {% block contenu %}
-<h1>Incidents Cold Chain</h1>
+<h1 style="display:flex; justify-content:space-between; align-items:center">
+  Incidents Cold Chain
+  <a href="{% url 'export_incidents' %}" style="font-size:14px; padding:8px 16px; border-radius:8px; background:var(--vert); color:white; text-decoration:none">⬇ Télécharger CSV</a>
+</h1>
 
 <!-- Mission 4 : compteurs -->
 <div class="compteurs">

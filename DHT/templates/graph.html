@@ -1,29 +1,81 @@
 {% extends "base.html" %}
 {% block titre %}Graphe {{ titre }}{% endblock %}
+{% block head %}
+<style>
+  .filtre { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; margin-bottom: 20px; }
+  .filtre label { font-size: 13px; color: var(--gris); display: block; margin-bottom: 4px; }
+  .filtre input { width: auto; }
+  .periodes a { display: inline-block; padding: 7px 12px; border-radius: 8px; background: #f3f6fa;
+                text-decoration: none; margin-right: 4px; font-size: 14px; }
+  .periodes a.actif { background: var(--bleu); color: white; }
+  .bouton-lien { display: inline-block; padding: 8px 16px; border-radius: 8px; background: var(--vert);
+                 color: white; text-decoration: none; font-size: 14px; }
+  .resume { display: flex; gap: 16px; margin-bottom: 20px; }
+</style>
+{% endblock %}
 {% block contenu %}
 <h1>{{ titre }} ({{ unite }})</h1>
+
+<!-- Filtre du graphe : période rapide ou dates -->
+<div class="carte filtre">
+  <div class="periodes">
+    <label>Période</label>
+    <a href="{% url nom_url %}" {% if not filtre.periode and not filtre.debut and not filtre.fin %}class="actif"{% endif %}>50 dernières</a>
+    {% for code, libelle in periodes %}
+      <a href="?periode={{ code }}" {% if filtre.periode == code %}class="actif"{% endif %}>{{ libelle }}</a>
+    {% endfor %}
+    <a href="?periode=tout" {% if filtre.periode == "tout" %}class="actif"{% endif %}>Tout</a>
+  </div>
+  <form method="get" style="display:flex; gap:10px; align-items:flex-end">
+    <div><label for="debut">Du</label><input type="date" id="debut" name="debut" value="{{ filtre.debut }}"></div>
+    <div><label for="fin">Au</label><input type="date" id="fin" name="fin" value="{{ filtre.fin }}"></div>
+    <button type="submit">Filtrer</button>
+  </form>
+  <div style="margin-left:auto">
+    <a class="bouton-lien" href="{% url 'export_mesures' %}{% if requete %}?{{ requete }}{% endif %}">⬇ Télécharger CSV</a>
+  </div>
+</div>
+
+{% if erreur %}
+  <div class="erreur" style="margin-bottom:20px">{{ erreur }}</div>
+{% else %}
+<div class="resume">
+  <div class="compteur">Mesures <b>{{ nb }}</b></div>
+  <div class="compteur">Minimum <b>{{ mini|default_if_none:"—" }}</b></div>
+  <div class="compteur">Moyenne <b>{{ moyenne|default_if_none:"—" }}</b></div>
+  <div class="compteur">Maximum <b>{{ maxi|default_if_none:"—" }}</b></div>
+</div>
+{% endif %}
+
 <div class="carte">
-  <h3>50 dernières mesures</h3>
-  <canvas id="graphe"></canvas>
+  <h3>{{ filtre.description }}</h3>
+  {% if points %}
+    <canvas id="graphe"></canvas>
+  {% elif not erreur %}
+    <p class="age">Aucune mesure sur cette période.</p>
+  {% endif %}
 </div>
 
 {{ points|json_script:"donnees" }}
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
   const points = JSON.parse(document.getElementById("donnees").textContent);
-  new Chart(document.getElementById("graphe"), {
-    type: "line",
-    data: {
-      labels: points.map(p => p.date),
-      datasets: [{
-        label: "{{ titre }} ({{ unite }})",
-        data: points.map(p => p.valeur),
-        borderColor: "#0b5cad",
-        backgroundColor: "rgba(11, 92, 173, 0.1)",
-        fill: true,
-        tension: 0.3
-      }]
-    }
-  });
+  if (points.length) {
+    new Chart(document.getElementById("graphe"), {
+      type: "line",
+      data: {
+        labels: points.map(p => p.date),
+        datasets: [{
+          label: "{{ titre }} ({{ unite }})",
+          data: points.map(p => p.valeur),
+          borderColor: "#0b5cad",
+          backgroundColor: "rgba(11, 92, 173, 0.1)",
+          fill: true,
+          tension: 0.3,
+          pointRadius: points.length > 200 ? 0 : 3
+        }]
+      }
+    });
+  }
 </script>
 {% endblock %}
