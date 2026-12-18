@@ -320,3 +320,109 @@ class PromotionCeoTests(TestCase):
         with patch("builtins.input", return_value="n"), self.assertRaises(CommandError):
             call_command("creer_ceo", username="tech", telephone="0", stdout=StringIO())
         self.assertEqual(Operateur.objects.get(user=u).role, "TECH")
+
+
+class SurveillanceFiltreCsvTests(TestCase):
+    """Surveillance : filtre du graphe et téléchargement des mesures en CSV."""
+
+    def setUp(self):
+        u = User.objects.create_user("tech", password="motdepasse123")
+        Operateur.objects.create(user=u, role="TECH", telephone="0600000000")
+        self.client.login(username="tech", password="motdepasse123")
+        maintenant = timezone.now()
+        # Une mesure récente, une d'il y a 3 jours, une d'il y a 20 jours
+        for temp, age in [(4.0, timedelta(minutes=5)), (6.0, timedelta(days=3)), (9.0, timedelta(days=20))]:
+            m = Dht11.objects.create(temperature=temp, humidity=50)
+            Dht11.objects.filter(pk=m.pk).update(date=maintenant - age)
+
+    def valeurs(self, url):
+        return [p["valeur"] for p in self.client.get(url).context["points"]]
+
+    def test_sans_filtre_dernieres_mesures(self):
+        self.assertEqual(self.valeurs("/graph/temp/"), [9.0, 6.0, 4.0])
+
+    def test_filtre_par_periode(self):
+        self.assertEqual(self.valeurs("/graph/temp/?periode=24h"), [4.0])
+        self.assertEqual(self.valeurs("/graph/temp/?periode=7j"), [6.0, 4.0])
+        self.assertEqual(self.valeurs("/graph/hum/?periode=30j"), [50, 50, 50])
+
+    def test_filtre_par_dates(self):
+        aujourdhui = timezone.localdate()
+        debut = (aujourdhui - timedelta(days=5)).isoformat()
+        fin = (aujourdhui - timedelta(days=1)).isoformat()
+        self.assertEqual(self.valeurs(f"/graph/temp/?debut={debut}&fin={fin}"), [6.0])
+        # La date de fin est incluse
+        self.assertEqual(self.valeurs(f"/graph/temp/?debut={debut}&fin={aujourdhui.isoformat()}"), [6.0, 4.0])
+
+    def test_dates_invalides(self):
+        r = self.client.get("/graph/temp/?debut=2026-12-10&fin=2026-12-01")
+        self.assertContains(r, "La date de fin doit être après la date de début.")
+        self.assertEqual(r.context["points"], [])
+        self.assertEqual(self.client.get("/mesures.csv?debut=pas-une-date").status_code, 400)
+
+    def test_csv_respecte_le_filtre(self):
+        r = self.client.get("/mesures.csv?periode=7j")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r["Content-Type"], "text/csv; charset=utf-8")
+        self.assertIn("attachment", r["Content-Disposition"])
+        lignes = r.content.decode("utf-8-sig").strip().splitlines()
+        self.assertEqual(lignes[0], "id;date;temperature_c;humidite_pct")
+        self.assertEqual([l.split(";")[2] for l in lignes[1:]], ["6.0", "4.0"])
+
+    def test_csv_mesure_vide(self):
+        Dht11.objects.create(temperature=None, humidity=None)
+        lignes = self.client.get("/mesures.csv?periode=1h").content.decode("utf-8-sig").splitlines()
+        self.assertTrue(lignes[-1].endswith(";;"))
+
+    def test_lien_csv_reprend_le_filtre(self):
+        self.assertContains(self.client.get("/graph/temp/?periode=24h"), "/mesures.csv?periode=24h")
+
+    def test_csv_reserve_aux_connectes(self):
+        self.client.logout()
+        self.assertEqual(self.client.get("/mesures.csv").status_code, 302)
+
+
+class ExportIncidentsCsvTests(TestCase):
+    """Gestion d'incidents : export de l'historique en CSV."""
+
+    def setUp(self):
+        u = User.objects.create_user("manager", password="motdepasse123")
+        Operateur.objects.create(user=u, role="MANAGER", telephone="0600000000")
+        User.objects.create_user("visiteur", password="motdepasse123")
+        debut = timezone.now() - timedelta(hours=1)
+        i = Incident.objects.create(debut=debut, temperature_min=9, temperature_max=11,
+                                    ack2=True, message2="=porte ouverte")
+        i.cloturer(debut + timedelta(minutes=30))
+
+    def test_export_incidents(self):
+        self.client.login(username="manager", password="motdepasse123")
+        r = self.client.get("/incidents.csv")
+        self.assertEqual(r.status_code, 200)
+        lignes = r.content.decode("utf-8-sig").strip().splitlines()
+        self.assertTrue(lignes[0].startswith("id;etat;debut;fin;duree"))
+        champs = lignes[1].split(";")
+        self.assertEqual(champs[1], "clôturé")
+        self.assertEqual(champs[4], "0:30:00")
+        # ACK manager + message protégé contre l'interprétation en formule
+        self.assertEqual(champs[9:11], ["oui", "'=porte ouverte"])
+
+    def test_export_refuse_sans_profil(self):
+        self.client.login(username="visiteur", password="motdepasse123")
+        self.assertEqual(self.client.get("/incidents.csv").status_code, 403)
+
+
+class RelationUserOperateurTests(TestCase):
+    """Chaque User a au plus un profil Operateur (relation one-to-one)."""
+
+    def test_un_seul_profil_par_user(self):
+        u = User.objects.create_user("tech", password="motdepasse123")
+        Operateur.objects.create(user=u, role="TECH", telephone="0600000000")
+        self.assertEqual(u.operateur.role, "TECH")  # accès direct User -> Operateur
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Operateur.objects.create(user=u, role="MANAGER", telephone="0600000001")
+
+    def test_suppression_user_supprime_profil(self):
+        u = User.objects.create_user("tech", password="motdepasse123")
+        Operateur.objects.create(user=u, role="TECH", telephone="0600000000")
+        u.delete()
+        self.assertFalse(Operateur.objects.exists())
