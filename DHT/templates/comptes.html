@@ -1,37 +1,48 @@
 {% extends "base.html" %}
 {% block titre %}Gestion des comptes{% endblock %}
 {% block contenu %}
-<h1>Gestion des comptes</h1>
-<p><a href="{% url 'creer_compte' %}"><button>+ Nouveau compte</button></a></p>
+<div class="entete-page">
+  <div>
+    <h1>Gestion des comptes</h1>
+    <p class="sous-titre">Techniciens et managers qui reçoivent les alertes et acquittent les incidents</p>
+  </div>
+  <a class="bouton" href="{% url 'creer_compte' %}">
+    <svg class="ico" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+    Nouveau compte</a>
+</div>
 
-<div class="carte">
+<div class="carte" style="padding:8px">
+<div class="table-defile">
 <table>
   <tr><th>Utilisateur</th><th>Nom</th><th>Rôle</th><th>Téléphone</th><th>État</th><th>Actions</th></tr>
   {% for u in utilisateurs %}
   <tr>
-    <td>{{ u.username }}</td>
+    <td><div style="display:flex; align-items:center; gap:10px"><div class="avatar" style="width:32px; height:32px; font-size:13px">{{ u.username|slice:":1" }}</div><b>{{ u.username }}</b></div></td>
     <td>{{ u.first_name }} {{ u.last_name }}</td>
     <td>
-      {% if u.profil %}<b>{{ u.profil.role }}</b>
+      {% if u.profil %}<span class="role" style="background:#eff6ff; color:var(--bleu); font-size:12px">{{ u.profil.role }}</span>
       {% else %}<span class="non">Aucun profil</span>{% endif %}
     </td>
-    <td>{{ u.profil.telephone|default:"" }}</td>
+    <td class="nombre">{{ u.profil.telephone|default:"" }}</td>
     <td>
       {% if u.is_active %}<span class="badge vert-bg">Actif</span>
       {% else %}<span class="badge rouge-bg">Désactivé</span>{% endif %}
     </td>
     <td>
       {% if u.gerable %}
-        <a href="{% url 'modifier_compte' u.pk %}">Modifier</a>
+        <div style="display:flex; gap:8px; align-items:center">
+        <a class="bouton btn-blanc btn-petit" href="{% url 'modifier_compte' u.pk %}">Modifier</a>
         <form method="post" action="{% url 'activer_compte' u.pk %}" style="display:inline">
           {% csrf_token %}
-          {% if u.is_active %}<button class="btn-rouge">Désactiver</button>
-          {% else %}<button class="btn-vert">Activer</button>{% endif %}
+          {% if u.is_active %}<button class="btn-rouge btn-petit">Désactiver</button>
+          {% else %}<button class="btn-vert btn-petit">Activer</button>{% endif %}
         </form>
+        </div>
       {% endif %}
     </td>
   </tr>
   {% endfor %}
 </table>
+</div>
 </div>
 {% endblock %}

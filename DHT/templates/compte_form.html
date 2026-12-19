@@ -2,22 +2,33 @@
 {% block titre %}{{ titre }}{% endblock %}
 {% block head %}
 <style>
-  .formulaire { max-width: 480px; }
-  .formulaire label { display: block; font-size: 14px; color: #6b7c93; margin-bottom: 4px; }
-  .formulaire select { width: 100%; padding: 8px 10px; border: 1px solid #cdd7e1; border-radius: 8px; }
-  .formulaire input[type=checkbox] { width: auto; }
-  .errorlist { color: #e5484d; list-style: none; padding: 0; margin: 4px 0; }
-  .helptext { color: #6b7c93; font-size: 13px; }
+  .formulaire { max-width: 560px; padding: 28px; }
+  .formulaire p { margin: 0 0 18px; }
+  .formulaire label { display: block; margin-bottom: 6px; }
+  .formulaire input[type=checkbox] { width: 16px; }
+  .formulaire input[type=checkbox] + label, .formulaire label:has(+ input[type=checkbox]) { display: inline; }
+  .errorlist { color: #b91c1c; list-style: none; padding: 0; margin: 4px 0; font-size: 13.5px; font-weight: 500; }
+  .helptext { display: block; color: var(--gris); font-size: 12.5px; margin-top: 6px; }
+  .helptext ul { margin: 4px 0 0; padding-left: 18px; }
+  .actions { display: flex; align-items: center; gap: 10px; padding-top: 8px; border-top: 1px solid var(--bordure); margin-top: 8px; padding-top: 20px; }
 </style>
 {% endblock %}
 {% block contenu %}
-<h1>{{ titre }}</h1>
+<div class="entete-page">
+  <div>
+    <p style="margin:0 0 6px"><a href="{% url 'comptes' %}">← Comptes</a></p>
+    <h1>{{ titre }}</h1>
+    <p class="sous-titre">Identifiants, rôle et coordonnées pour les alertes.</p>
+  </div>
+</div>
 <div class="carte formulaire">
   <form method="post">
     {% csrf_token %}
     {{ form.as_p }}
-    <button type="submit">Enregistrer</button>
-    <a href="{% url 'comptes' %}" style="margin-left: 12px">Annuler</a>
+    <div class="actions">
+      <button type="submit">Enregistrer</button>
+      <a class="bouton btn-blanc" href="{% url 'comptes' %}">Annuler</a>
+    </div>
   </form>
 </div>
 {% endblock %}
