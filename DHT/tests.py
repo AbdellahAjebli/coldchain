@@ -388,6 +388,8 @@ class MesuresEspTests(TestCase):
         d = self.client.get("/live/").json()
         self.assertEqual(d["etat"], "aucune")
         self.assertEqual(d["mesures"], [])
+        self.assertIsNone(d["age_temp"])
+        self.assertIsNone(d["age_hum"])
 
     def test_mesure_http_enregistree_et_retournee(self):
         # Même requête que l'ESP : POST JSON sur /api/post (ou /post/)
@@ -408,6 +410,17 @@ class MesuresEspTests(TestCase):
         m = Dht11.objects.create(temperature=5, humidity=50)
         Dht11.objects.filter(pk=m.pk).update(date=timezone.now() - timedelta(minutes=10))
         self.assertEqual(self.client.get("/live/").json()["etat"], "ancienne")
+
+    def test_age_temperature_et_humidite(self):
+        # La dernière humidité vient d'une mesure plus ancienne que la dernière température
+        ancienne = Dht11.objects.create(temperature=5, humidity=50)
+        Dht11.objects.filter(pk=ancienne.pk).update(date=timezone.now() - timedelta(minutes=5))
+        Dht11.objects.create(temperature=6, humidity=None)
+        d = self.client.get("/live/").json()
+        self.assertLess(d["age_temp"], 10)
+        self.assertGreaterEqual(d["age_hum"], 300)
+        self.assertIsNotNone(d["heure_temp"])
+        self.assertIsNotNone(d["heure_hum"])
 
     def test_mesure_mqtt_enregistree(self):
         # Simule un message reçu par le subscriber MQTT

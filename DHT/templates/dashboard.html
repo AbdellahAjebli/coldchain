@@ -14,7 +14,10 @@
   .mesure .pastille svg { width: 22px; height: 22px; }
   .p-froid { background: #ecfeff; color: #0891b2; }
   .p-eau { background: #eff6ff; color: var(--bleu); }
-  .statut { margin: 6px 0 18px; }
+  .statut { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 6px 0 18px; }
+  .age-mesure { display: inline-flex; align-items: center; gap: 6px; color: var(--gris); font-size: 13px; font-weight: 500; }
+  .age-mesure svg { width: 15px; height: 15px; }
+  .age-mesure.vieille { color: #d97706; }
   .jauge { position: relative; height: 8px; border-radius: 999px; background: #eef2f7; margin-top: auto; }
   .jauge .zone { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, #6ee7b7, #10b981); opacity: .55; }
   .jauge .remplissage { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--degrade); }
@@ -85,7 +88,10 @@
       <div class="pastille p-froid"><svg class="ico" viewBox="0 0 24 24"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg></div>
     </div>
     <div class="valeur"><span id="valeur-temp">{% if derniere_temp %}{{ derniere_temp.temperature }}{% else %}--{% endif %}</span><small>°C</small></div>
-    <div class="statut"><span id="statut-temp" class="badge gris-bg">--</span></div>
+    <div class="statut">
+      <span id="statut-temp" class="badge gris-bg">--</span>
+      <span class="age-mesure" id="age-temp" title="{% if derniere_temp %}{{ derniere_temp.date|date:'d/m H:i:s' }}{% endif %}"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>{% if derniere_temp %}Âge : {{ derniere_temp.date|timesince }}{% else %}--{% endif %}</span></span>
+    </div>
     <!-- Jauge de -2 à 14 °C avec la zone normale 2-8 °C -->
     <div class="jauge">
       <div class="zone" style="left: 25%; width: 37.5%"></div>
@@ -102,7 +108,9 @@
       <div class="pastille p-eau"><svg class="ico" viewBox="0 0 24 24"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg></div>
     </div>
     <div class="valeur"><span id="valeur-hum">{% if derniere_hum %}{{ derniere_hum.humidity }}{% else %}--{% endif %}</span><small>%</small></div>
-    <div class="statut"><span class="badge gris-bg" style="visibility:hidden">-</span></div>
+    <div class="statut">
+      <span class="age-mesure" id="age-hum" title="{% if derniere_hum %}{{ derniere_hum.date|date:'d/m H:i:s' }}{% endif %}"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>{% if derniere_hum %}Âge : {{ derniere_hum.date|timesince }}{% else %}--{% endif %}</span></span>
+    </div>
     <div class="jauge"><div class="remplissage" id="jauge-hum" style="width: 0%"></div></div>
     <div class="jauge-legende"><span>0 %</span><span>50 %</span><span>100 %</span></div>
     <p style="margin:14px 0 0"><a href="{% url 'graph_hum' %}">Voir l'historique →</a></p>
@@ -233,6 +241,22 @@
     {% if derniere_hum %}{{ derniere_hum.humidity|stringformat:"f" }}{% else %}null{% endif %}
   );
 
+  // Âge lisible : "Âge : 8 s", "Âge : 3 min", "Âge : 2 h 05", "Âge : 3 j"
+  function texteAge(s) {
+    if (s === null || s === undefined) return "--";
+    if (s < 60) return "Âge : " + s + " s";
+    if (s < 3600) return "Âge : " + Math.floor(s / 60) + " min";
+    if (s < 86400) return "Âge : " + Math.floor(s / 3600) + " h " + String(Math.floor(s % 3600 / 60)).padStart(2, "0");
+    return "Âge : " + Math.floor(s / 86400) + " j";
+  }
+  function majAge(id, secondes, heure) {
+    const el = document.getElementById(id);
+    el.lastElementChild.textContent = texteAge(secondes);
+    el.title = heure ? "Mesure du " + heure : "";
+    // Orange si la mesure date de plus d'une minute
+    el.classList.toggle("vieille", secondes !== null && secondes > 60);
+  }
+
   // ---- Actualisation automatique toutes les 3 secondes ----
   async function actualiser() {
     let d;
@@ -265,6 +289,8 @@
     document.getElementById("valeur-temp").textContent = d.temperature ?? "--";
     document.getElementById("valeur-hum").textContent = d.humidity ?? "--";
     majCartes(d.temperature ?? null, d.humidity ?? null);
+    majAge("age-temp", d.age_temp ?? null, d.heure_temp);
+    majAge("age-hum", d.age_hum ?? null, d.heure_hum);
 
     // Tableau des dernières mesures
     const lignes = d.mesures.map(m =>
