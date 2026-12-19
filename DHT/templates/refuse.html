@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block titre %}Accès refusé{% endblock %}
+{% block contenu %}
+<h1>Accès refusé</h1>
+<div class="carte">
+  <p class="erreur">{{ message }}</p>
+  <p><a href="{% url 'dashboard' %}">← Retour au dashboard</a></p>
+</div>
+{% endblock %}

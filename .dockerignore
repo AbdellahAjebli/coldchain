@@ -6,3 +6,6 @@ db.sqlite3
 staticfiles
 .env
 !.env.example
+mosquitto
+deploy.sh
+*.md

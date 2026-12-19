@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titre %}{{ titre }}{% endblock %}
+{% block head %}
+<style>
+  .formulaire { max-width: 480px; }
+  .formulaire label { display: block; font-size: 14px; color: #6b7c93; margin-bottom: 4px; }
+  .formulaire select { width: 100%; padding: 8px 10px; border: 1px solid #cdd7e1; border-radius: 8px; }
+  .formulaire input[type=checkbox] { width: auto; }
+  .errorlist { color: #e5484d; list-style: none; padding: 0; margin: 4px 0; }
+  .helptext { color: #6b7c93; font-size: 13px; }
+</style>
+{% endblock %}
+{% block contenu %}
+<h1>{{ titre }}</h1>
+<div class="carte formulaire">
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">Enregistrer</button>
+    <a href="{% url 'comptes' %}" style="margin-left: 12px">Annuler</a>
+  </form>
+</div>
+{% endblock %}

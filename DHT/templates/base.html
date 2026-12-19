@@ -73,6 +73,9 @@
     input, textarea { width: 100%; padding: 8px 10px; border: 1px solid #cdd7e1; border-radius: 8px; font: inherit; }
     textarea { height: 60px; margin-bottom: 6px; }
     .ack { display: inline-block; margin-right: 12px; }
+    .message-info { background: #e6f6ee; border-left: 6px solid var(--vert); padding: 10px 14px;
+                    border-radius: 8px; margin-bottom: 16px; }
+    .erreur { background: #fdecec; border-left: 6px solid var(--rouge); padding: 14px; border-radius: 8px; }
     .commentaire { background: #f3f6fa; border-radius: 8px; padding: 8px 12px; margin: 6px 0; font-size: 14px; }
   </style>
   {% block head %}{% endblock %}
@@ -84,8 +87,11 @@
     <nav>
       <a href="{% url 'dashboard' %}" {% if request.path == '/' %}class="actif"{% endif %}>Dashboard</a>
       <a href="{% url 'incidents' %}" {% if request.path == '/incidents/' %}class="actif"{% endif %}>Incidents</a>
-      <a href="{% url 'graph_temp' %}">Graphe temp.</a>
-      <a href="{% url 'graph_hum' %}">Graphe hum.</a>
+      <a href="{% url 'graph_temp' %}" {% if request.path == '/graph/temp/' %}class="actif"{% endif %}>Graphe temp.</a>
+      <a href="{% url 'graph_hum' %}" {% if request.path == '/graph/hum/' %}class="actif"{% endif %}>Graphe hum.</a>
+      {% if user.operateur.role == 'CEO' %}
+        <a href="{% url 'comptes' %}" {% if '/comptes/' in request.path %}class="actif"{% endif %}>Comptes</a>
+      {% endif %}
     </nav>
     <div class="utilisateur">
       Bonjour {{ request.user.first_name|default:request.user.username }}
@@ -97,6 +103,20 @@
   </header>
   {% endif %}
   <main>
+    {% for m in messages %}<div class="message-info">{{ m }}</div>{% endfor %}
+    {% if user.is_authenticated and not user.operateur %}
+      <!-- Compte sans profil Operateur : on explique quoi faire -->
+      <div class="erreur" style="margin-bottom: 16px">
+        Votre compte <b>{{ user.username }}</b> n'a pas de rôle (TECH, MANAGER ou CEO) :
+        la page Incidents et le menu Comptes ne sont pas accessibles.
+        {% if user.is_superuser %}
+          Pour faire de ce compte le CEO, arrêtez le serveur et lancez
+          <code>python manage.py creer_ceo</code> avec le nom <b>{{ user.username }}</b>, puis reconnectez-vous.
+        {% else %}
+          Demandez au CEO de vous attribuer un rôle.
+        {% endif %}
+      </div>
+    {% endif %}
     {% block contenu %}{% endblock %}
   </main>
 </body>
