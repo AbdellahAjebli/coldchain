@@ -1,19 +1,38 @@
 """Tests de la partie C. Lancement : python manage.py test DHT"""
 from datetime import timedelta
 from io import StringIO
-from unittest.mock import patch
+from unittest.mock import MagicMock, Mock, patch
+from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth.models import User
 from django.core.management import CommandError, call_command
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
+from . import appel
+from .appel import alerter, notification_ntfy
 from .models import Dht11, Incident, Operateur
+
+# Aucune vraie alerte (ntfy, Telegram, CallMeBot) pendant les tests :
+# lancer_appel est remplacé par un mock pour tout le fichier.
+_sans_alerte = patch("DHT.services.lancer_appel")
+
+
+def setUpModule():
+    _sans_alerte.start()
+
+
+def tearDownModule():
+    _sans_alerte.stop()
 
 
 class ColdChainTests(TestCase):
     def setUp(self):
+        # jamais de vraie alerte pendant ces tests
+        p = patch("DHT.services.lancer_appel")
+        p.start()
+        self.addCleanup(p.stop)
         # Trois comptes, un par rôle (+ un compte sans profil)
         for nom, role in [("tech", "TECH"), ("manager", "MANAGER"), ("ceo", "CEO")]:
             u = User.objects.create_user(nom, password="motdepasse123", first_name=nom.title())
@@ -98,6 +117,113 @@ class ColdChainTests(TestCase):
         self.envoyer(5)
         r = self.client.get("/incidents/")
         self.assertEqual((r.context["nb_ouverts"], r.context["nb_clotures"]), (0, 1))
+
+
+
+def reponse(texte):
+    """Fausse réponse HTTP de CallMeBot (utilisée avec mock)."""
+    r = MagicMock()
+    r.__enter__.return_value.read.return_value = texte.encode()
+    return r
+
+
+SUCCES = "Autorization OK\nStarting Telegram Audio Call.\nScript started!\nEnd."
+FLOOD = "Autorization OK\nError: FLOOD - Too many users making calls at this time.\nEnd."
+
+
+@override_settings(CALLMEBOT_USER="@test_user", CALLMEBOT_WHATSAPP_PHONE="+212600000000",
+                   CALLMEBOT_WHATSAPP_APIKEY="123456", NTFY_TOPIC="")
+class AlerteTelephoniqueTests(TestCase):
+    """Bonus : alerte CallMeBot. Le réseau est simulé (mock), aucun vrai appel."""
+
+    def setUp(self):
+        self.incident = Incident.objects.create(debut=timezone.now(),
+                                                temperature_min=9.5, temperature_max=9.5)
+
+    def envoyer(self, temp):
+        return self.client.post("/api/post", {"temperature": temp, "humidity": 50},
+                                content_type="application/json")
+
+    def urls(self, urlopen):
+        return [urlparse(c.args[0]) for c in urlopen.call_args_list]
+
+    @patch("DHT.services.lancer_appel")
+    def test_alerte_seulement_a_la_creation(self, lancer_appel):
+        self.incident.cloturer(timezone.now())
+        for t in [5, 9, 11, 1, 6]:        # 1 seul incident ouvert puis clôturé
+            self.envoyer(t)
+        self.assertEqual(lancer_appel.call_count, 1)
+        self.envoyer(12)                   # nouvel incident = nouvelle alerte
+        self.assertEqual(lancer_appel.call_count, 2)
+
+    @patch("DHT.appel.urlopen", return_value=reponse(SUCCES))
+    def test_appel_telegram_ok_pas_de_whatsapp(self, urlopen):
+        alerter(self.incident)
+        (url,) = self.urls(urlopen)        # une seule requête : l'appel
+        params = parse_qs(url.query)
+        self.assertEqual(url.path, "/start.php")
+        self.assertEqual(params["user"], ["@test_user"])
+        self.assertEqual(params["lang"], ["fr-FR-Standard-A"])
+        self.assertIn("9.5 degrés", params["text"][0])
+
+    @patch("DHT.appel.urlopen", side_effect=[reponse(FLOOD), reponse("Message queued")])
+    def test_flood_telegram_donc_whatsapp(self, urlopen):
+        alerter(self.incident)
+        appel, whatsapp = self.urls(urlopen)
+        self.assertEqual(appel.path, "/start.php")
+        self.assertEqual(whatsapp.path, "/whatsapp.php")
+        params = parse_qs(whatsapp.query)
+        self.assertEqual(params["phone"], ["+212600000000"])
+        self.assertEqual(params["apikey"], ["123456"])
+        self.assertIn("Incident numéro", params["text"][0])
+
+    @patch("DHT.appel.urlopen", side_effect=OSError("réseau coupé"))
+    def test_panne_reseau_ne_casse_pas_l_api(self, urlopen):
+        self.incident.cloturer(timezone.now())
+        # on remet la vraie fonction (le fichier la remplace par un mock)
+        with patch("DHT.services.lancer_appel", appel.lancer_appel), \
+                patch("DHT.appel.threading.Thread") as Thread:
+            # on exécute le "thread" tout de suite pour tester l'erreur réseau
+            Thread.side_effect = lambda target, args, daemon: Mock(start=lambda: target(*args))
+            r = self.envoyer(9)
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(Incident.objects.filter(en_cours=True).count(), 1)
+        self.assertEqual(urlopen.call_count, 2)   # appel raté puis WhatsApp raté, sans erreur
+
+    @patch("DHT.appel.urlopen", return_value=reponse(SUCCES))
+    def test_message_bot_telegram_aux_operateurs(self, urlopen):
+        u = User.objects.create_user("tech", password="motdepasse123")
+        Operateur.objects.create(user=u, role="TECH", telephone="0600000000",
+                                 token_telegram="111:ABC", chat_id_telegram="42")
+        u2 = User.objects.create_user("ceo", password="motdepasse123")
+        Operateur.objects.create(user=u2, role="CEO", telephone="0600000001")  # pas de bot
+        alerter(self.incident)
+        bot, appel = self.urls(urlopen)    # 1 message bot (seul le tech a un bot) + l'appel
+        self.assertEqual(bot.netloc, "api.telegram.org")
+        self.assertEqual(bot.path, "/bot111:ABC/sendMessage")
+        self.assertEqual(parse_qs(bot.query)["chat_id"], ["42"])
+        self.assertEqual(appel.path, "/start.php")
+
+    @override_settings(NTFY_TOPIC="coldchain")
+    @patch("DHT.appel.urlopen", return_value=reponse(SUCCES))
+    def test_notification_ntfy_priorite_max(self, urlopen):
+        alerter(self.incident)
+        req = urlopen.call_args_list[0].args[0]     # ntfy part en premier
+        self.assertEqual(req.full_url, "https://ntfy.sh/coldchain")
+        self.assertEqual(req.get_method(), "POST")
+        self.assertEqual(req.get_header("Priority"), "urgent")
+        self.assertIn("Incident numéro", req.data.decode())
+
+    @override_settings(NTFY_TOPIC="coldchain")
+    @patch("DHT.appel.urlopen", side_effect=OSError("réseau coupé"))
+    def test_ntfy_en_panne_pas_d_erreur(self, urlopen):
+        self.assertFalse(notification_ntfy(self.incident))
+
+    @override_settings(CALLMEBOT_USER="", CALLMEBOT_WHATSAPP_PHONE="", CALLMEBOT_WHATSAPP_APIKEY="")
+    @patch("DHT.appel.urlopen")
+    def test_pas_configure_pas_d_alerte(self, urlopen):
+        alerter(self.incident)
+        urlopen.assert_not_called()
 
 
 class GestionComptesTests(TestCase):

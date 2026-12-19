@@ -150,3 +150,20 @@ MQTT_TOPIC_DHT = "sensors/+/dht11"
 
 # Au-delà de ce délai (en secondes) sans mesure, le dashboard affiche "données anciennes"
 ESP_DELAI_HORS_LIGNE = int(os.getenv("ESP_DELAI_HORS_LIGNE", "60"))
+
+# Bonus : appel téléphonique automatique via CallMeBot (gratuit).
+# Mettre votre pseudo Telegram (ex. @monpseudo) dans .env. Vide = pas d'appel.
+CALLMEBOT_USER = os.getenv("CALLMEBOT_USER", "")
+CALLMEBOT_LANG = os.getenv("CALLMEBOT_LANG", "fr-FR-Standard-A")
+CALLMEBOT_URL = "http://api.callmebot.com/start.php"
+CALLMEBOT_TIMEOUT = 30  # secondes
+# Secours : message WhatsApp CallMeBot si l'appel Telegram échoue (vide = désactivé)
+CALLMEBOT_WHATSAPP_PHONE = os.getenv("CALLMEBOT_WHATSAPP_PHONE", "")
+CALLMEBOT_WHATSAPP_APIKEY = os.getenv("CALLMEBOT_WHATSAPP_APIKEY", "")
+CALLMEBOT_WHATSAPP_URL = "https://api.callmebot.com/whatsapp.php"
+# Bot Telegram officiel : token et chat_id saisis pour chaque opérateur dans l'admin
+TELEGRAM_API_URL = "https://api.telegram.org"
+# Notification ntfy (appli gratuite) : le téléphone vibre comme une alarme.
+# Sujet = celui auquel vous êtes abonné dans l'appli ntfy. Vide = désactivé.
+NTFY_TOPIC = os.getenv("NTFY_TOPIC", "coldchain")
+NTFY_URL = os.getenv("NTFY_URL", "https://ntfy.sh")

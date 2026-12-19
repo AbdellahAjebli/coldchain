@@ -306,4 +306,72 @@ Séquence envoyée sur `/api/post` (quelques secondes entre chaque envoi) :
 
 Vérifié aussi : les trois comptes, les messages indépendants (ACK1/2/3), la déconnexion, le 403 pour un utilisateur sans profil, et les quatre missions. Les captures sont dans le dossier `captures/`.
 
-Limites : exercice local, un seul réfrigérateur, un ACK par rôle (même avec plusieurs TECH/MANAGER), pas de concurrence ni de notifications Telegram réelles.
+Limites : exercice local, un seul réfrigérateur, un ACK par rôle (même avec plusieurs TECH/MANAGER), pas de concurrence.
+
+## Bonus — alerte téléphonique automatique (gratuit)
+
+Quand un **nouvel incident** est créé (température hors de 2 à 8 °C), le serveur
+prévient les opérateurs gratuitement :
+
+1. une **notification ntfy en priorité maximale** : le téléphone vibre longtemps et sonne, comme une alarme ;
+2. un **message de votre propre bot Telegram** (API officielle de Telegram : gratuite, sans limite,
+   toujours disponible) à chaque opérateur qui a renseigné son token et son chat_id ;
+3. un **appel vocal Telegram** CallMeBot : une voix lit « Alerte chaîne du froid. Incident numéro X… » ;
+4. si l'appel échoue (par ex. `Error: FLOOD`, trop d'appels sur le service gratuit, ou panne réseau),
+   un **message WhatsApp** est envoyé en secours.
+
+> CallMeBot ne propose **pas d'appel WhatsApp gratuit**, seulement des messages texte WhatsApp.
+> L'appel vocal gratuit n'existe que sur Telegram.
+
+- Une seule alerte par incident (pas à chaque mesure).
+- L'alerte part en arrière-plan : l'API répond tout de suite.
+- Si CallMeBot est plein (« The bot is currently full ») ou en panne, le bot Telegram marche quand même.
+- Si Internet est coupé, la mesure est quand même enregistrée.
+- Code : `DHT/appel.py`, appelé dans `DHT/services.py`.
+
+### Activer la notification ntfy (vibre comme une alarme)
+
+1. Installer l'appli **ntfy** (Play Store ou App Store), puis **+** → s'abonner au sujet `coldchain`
+   (serveur `ntfy.sh`).
+2. Dans `.env` : `NTFY_TOPIC=coldchain` (c'est la valeur par défaut). Le sujet doit être le même
+   que dans l'appli.
+3. Pour que ça sonne fort : dans l'appli, ouvrir le sujet → Paramètres → Notifications, et choisir un
+   son et une vibration pour la **priorité maximale (5)**. Autoriser ntfy à ignorer « Ne pas déranger »
+   et désactiver l'optimisation de batterie pour ntfy (Android).
+4. Tester : `curl -H "Priority: urgent" -d "Test" ntfy.sh/coldchain` → le téléphone vibre.
+
+> Sur ntfy.sh, un sujet est public : toute personne qui connaît le nom peut lire ou envoyer.
+> Pour plus de sécurité, choisir un nom difficile à deviner (ex. `coldchain-abdel-7x9k`).
+
+### Activer le message du bot Telegram (recommandé, toujours disponible)
+
+1. Dans Telegram, ouvrir **@BotFather**, envoyer `/newbot`, choisir un nom puis un identifiant
+   qui finit par `bot` (ex. `coldchain_alerte_bot`). BotFather donne un **token**
+   du type `123456789:AAH...` : c'est le mot de passe du bot, ne le mettez pas sur GitHub.
+2. Ouvrir votre nouveau bot et lui envoyer `/start` (sinon il n'a pas le droit de vous écrire).
+3. Trouver votre **chat_id** : ouvrir dans le navigateur
+   `https://api.telegram.org/botVOTRE_TOKEN/getUpdates` et lire le nombre après `"chat":{"id":`.
+4. Tester : `https://api.telegram.org/botVOTRE_TOKEN/sendMessage?chat_id=VOTRE_CHAT_ID&text=Bonjour`
+   → le message arrive sur le téléphone.
+5. Dans l'admin Django (`/admin/` → Operateurs), ouvrir l'opérateur et remplir
+   **Token telegram** et **Chat id telegram**. Chaque opérateur peut avoir son propre bot.
+
+### Activer l'appel Telegram (CallMeBot)
+
+1. Dans Telegram, se choisir un **nom d'utilisateur** (Paramètres → Modifier le profil), ex. `@monpseudo`.
+2. Ouvrir **@CallMeBot_txtbot** et envoyer `/start` (ou https://api2.callmebot.com/txt/login.php).
+3. Tester : `http://api.callmebot.com/start.php?user=@monpseudo&text=Bonjour&lang=fr-FR-Standard-A`
+4. Dans `.env` : `CALLMEBOT_USER=@monpseudo`
+
+### Activer le message WhatsApp de secours
+
+1. Ouvrir https://www.callmebot.com/?p=4333 et enregistrer dans ses contacts
+   le numéro du bot affiché sur la page (il commence par +34).
+2. Lui envoyer sur WhatsApp : `I allow callmebot to send me messages`
+3. Le bot répond avec votre **APIKEY** (sinon, réessayer 24 h plus tard).
+4. Tester : `https://api.callmebot.com/whatsapp.php?phone=+212600000000&text=Bonjour&apikey=VOTRE_CLE`
+5. Dans `.env` : `CALLMEBOT_WHATSAPP_PHONE=+212600000000` et `CALLMEBOT_WHATSAPP_APIKEY=VOTRE_CLE`
+
+Relancer le serveur et envoyer une température hors plage (ex. 9) sur `/api/post`.
+Si les variables sont vides, rien n'est envoyé. Tests : `python manage.py test DHT`
+(les appels sont simulés avec un mock, rien n'est vraiment envoyé).
