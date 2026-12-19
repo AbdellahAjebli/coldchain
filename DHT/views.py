@@ -304,12 +304,21 @@ def live_json(request):
     def heure(m):
         return timezone.localtime(m.date).strftime("%d/%m %H:%M:%S") if m else None
 
+    def age_de(m):
+        """Âge en secondes d'une mesure (None si aucune)."""
+        return int((timezone.now() - m.date).total_seconds()) if m else None
+
     return JsonResponse({
         "etat": etat,
         "age_secondes": age,
         "derniere_reception": heure(derniere),
         "temperature": derniere_temp.temperature if derniere_temp else None,
         "humidity": derniere_hum.humidity if derniere_hum else None,
+        # Âge de la dernière température et de la dernière humidité (cartes du dashboard)
+        "age_temp": age_de(derniere_temp),
+        "age_hum": age_de(derniere_hum),
+        "heure_temp": heure(derniere_temp),
+        "heure_hum": heure(derniere_hum),
         "incident_id": incident.id if incident else None,
         # Liste pour le tableau et le graphe (de la plus récente à la plus ancienne)
         "mesures": [

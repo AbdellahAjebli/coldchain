@@ -1,16 +1,68 @@
 {% extends "base.html" %}
-{% block titre %}Dashboard Cold Chain{% endblock %}
+{% block titre %}Dashboard{% endblock %}
+{% block head %}
+<style>
+  .etat-capteur { display: flex; align-items: center; gap: 14px; padding: 12px 18px; }
+  .etat-capteur .icone { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center;
+                         background: #eff6ff; color: var(--bleu); }
+  .etat-capteur small { display: block; color: var(--gris); font-size: 12.5px; }
+  .etat-capteur b { font-weight: 600; }
+
+  .mesure { display: flex; flex-direction: column; }
+  .mesure .tete { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .mesure .pastille { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; }
+  .mesure .pastille svg { width: 22px; height: 22px; }
+  .p-froid { background: #ecfeff; color: #0891b2; }
+  .p-eau { background: #eff6ff; color: var(--bleu); }
+  .statut { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 6px 0 18px; }
+  .age-mesure { display: inline-flex; align-items: center; gap: 6px; color: var(--gris); font-size: 13px; font-weight: 500; }
+  .age-mesure svg { width: 15px; height: 15px; }
+  .age-mesure.vieille { color: #d97706; }
+  .jauge { position: relative; height: 8px; border-radius: 999px; background: #eef2f7; margin-top: auto; }
+  .jauge .zone { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, #6ee7b7, #10b981); opacity: .55; }
+  .jauge .remplissage { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--degrade); }
+  .jauge .curseur { position: absolute; top: 50%; width: 16px; height: 16px; border-radius: 50%; background: white;
+                    border: 3px solid var(--texte); transform: translate(-50%, -50%); box-shadow: 0 2px 6px rgba(15,23,42,.25);
+                    transition: left .6s cubic-bezier(.2,.8,.2,1); }
+  .jauge-legende { display: flex; justify-content: space-between; font-size: 12px; color: var(--gris-clair); margin-top: 8px; }
+
+  .acks { display: flex; flex-wrap: wrap; margin: 4px 0 10px; }
+  .infos-incident { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+  .infos-incident div { background: #f8fafc; border: 1px solid #eef2f7; border-radius: 12px; padding: 10px 12px; }
+  .infos-incident small { display: block; color: var(--gris); font-size: 12px; }
+  .infos-incident b { font-size: 16px; }
+  .calme { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+           height: calc(100% - 30px); gap: 8px; padding: 10px; }
+  .calme .icone { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
+                  background: #ecfdf5; color: var(--vert); box-shadow: 0 0 0 10px rgba(16, 185, 129, .06); margin-bottom: 8px; }
+  .calme .icone svg { width: 30px; height: 30px; }
+
+  .zone-graphe { position: relative; height: 340px; }
+  .defile-mesures { max-height: 340px; overflow-y: auto; margin: 0 -8px; padding: 0 8px; }
+  .defile-mesures th { position: sticky; top: 0; z-index: 1; }
+</style>
+{% endblock %}
 {% block contenu %}
 
-<!-- État de la connexion de l'ESP (mis à jour par le JavaScript en bas de page) -->
-<div class="carte" style="margin-bottom: 20px; display: flex; gap: 16px; align-items: center;">
-  <b>Capteur ESP :</b>
-  <span id="etat-esp" class="badge" style="background: var(--gris)">Chargement...</span>
-  <span class="age">Dernière réception : <b id="heure-reception">--</b></span>
+<div class="entete-page">
+  <div>
+    <h1>Tableau de bord</h1>
+    <p class="sous-titre">Suivi en temps réel du réfrigérateur · actualisation toutes les 3 secondes</p>
+  </div>
+  <!-- État de la connexion de l'ESP (mis à jour par le JavaScript en bas de page) -->
+  <div class="carte etat-capteur">
+    <div class="icone"><svg class="ico" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/></svg></div>
+    <div>
+      <small>Capteur ESP · dernière réception</small>
+      <b id="heure-reception">--</b>
+    </div>
+    <span id="etat-esp" class="badge gris-bg">Chargement...</span>
+  </div>
 </div>
+
 <!-- Aide affichée seulement si aucune mesure récente n'arrive -->
 <div id="aide-esp" class="erreur" style="display: none; margin-bottom: 20px;">
-  Aucune mesure récente de l'ESP. Vérifiez que :
+  <b>Aucune mesure récente de l'ESP.</b> Vérifiez que :
   1) Mosquitto est lancé sur le PC ;
   2) <code>python manage.py mqtt_subscriber</code> tourne dans un <b>deuxième terminal</b>
      (à côté de <code>runserver</code>) et affiche « Mesure enregistrée » ;
@@ -21,51 +73,79 @@
 <div class="compteurs">
   <div class="compteur rouge">Incidents ouverts <b>{{ nb_ouverts }}</b></div>
   <div class="compteur vert">Incidents clôturés <b>{{ nb_clotures }}</b></div>
-  <div class="compteur">Plage normale <b>2 à 8 °C</b></div>
+  <div class="compteur froid">Plage normale <b>2 à 8 °C</b></div>
 </div>
 
 <div class="grille">
-  <!-- Carte température : bord vert si normale, rouge sinon -->
+  <!-- Carte température : liseré vert si normale, rouge sinon -->
   {% if derniere_temp and derniere_temp.temperature >= 2 and derniere_temp.temperature <= 8 %}
-  <div class="carte bord-vert" id="carte-temp">
+  <div class="carte mesure bord-vert" id="carte-temp">
   {% else %}
-  <div class="carte bord-rouge" id="carte-temp">
+  <div class="carte mesure bord-rouge" id="carte-temp">
   {% endif %}
-    <h3>Température <a href="{% url 'graph_temp' %}" title="Voir le graphe">📈</a></h3>
-    <div class="valeur"><span id="valeur-temp">{% if derniere_temp %}{{ derniere_temp.temperature }}{% else %}--{% endif %}</span> °C</div>
+    <div class="tete">
+      <h3 style="margin:0">Température</h3>
+      <div class="pastille p-froid"><svg class="ico" viewBox="0 0 24 24"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg></div>
+    </div>
+    <div class="valeur"><span id="valeur-temp">{% if derniere_temp %}{{ derniere_temp.temperature }}{% else %}--{% endif %}</span><small>°C</small></div>
+    <div class="statut">
+      <span id="statut-temp" class="badge gris-bg">--</span>
+      <span class="age-mesure" id="age-temp" title="{% if derniere_temp %}{{ derniere_temp.date|date:'d/m H:i:s' }}{% endif %}"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>{% if derniere_temp %}Âge : {{ derniere_temp.date|timesince }}{% else %}--{% endif %}</span></span>
+    </div>
+    <!-- Jauge de -2 à 14 °C avec la zone normale 2-8 °C -->
+    <div class="jauge">
+      <div class="zone" style="left: 25%; width: 37.5%"></div>
+      <div class="curseur" id="curseur-temp" style="left: 50%"></div>
+    </div>
+    <div class="jauge-legende"><span>-2 °C</span><span>2</span><span>8</span><span>14 °C</span></div>
+    <p style="margin:14px 0 0"><a href="{% url 'graph_temp' %}">Voir l'historique →</a></p>
   </div>
 
   <!-- Carte humidité -->
-  <div class="carte bord-bleu">
-    <h3>Humidité <a href="{% url 'graph_hum' %}" title="Voir le graphe">📈</a></h3>
-    <div class="valeur"><span id="valeur-hum">{% if derniere_hum %}{{ derniere_hum.humidity }}{% else %}--{% endif %}</span> %</div>
+  <div class="carte mesure bord-bleu">
+    <div class="tete">
+      <h3 style="margin:0">Humidité</h3>
+      <div class="pastille p-eau"><svg class="ico" viewBox="0 0 24 24"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg></div>
+    </div>
+    <div class="valeur"><span id="valeur-hum">{% if derniere_hum %}{{ derniere_hum.humidity }}{% else %}--{% endif %}</span><small>%</small></div>
+    <div class="statut">
+      <span class="age-mesure" id="age-hum" title="{% if derniere_hum %}{{ derniere_hum.date|date:'d/m H:i:s' }}{% endif %}"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>{% if derniere_hum %}Âge : {{ derniere_hum.date|timesince }}{% else %}--{% endif %}</span></span>
+    </div>
+    <div class="jauge"><div class="remplissage" id="jauge-hum" style="width: 0%"></div></div>
+    <div class="jauge-legende"><span>0 %</span><span>50 %</span><span>100 %</span></div>
+    <p style="margin:14px 0 0"><a href="{% url 'graph_hum' %}">Voir l'historique →</a></p>
   </div>
 
   <!-- Gestion de l'incident en cours -->
   {% if incident %}
   <div class="carte bord-rouge">
-    <h3>Gestion incident</h3>
-    <p><span class="badge rouge-bg">Incident {{ incident.id }} en cours</span></p>
-    <p>Âge : <b>{{ incident.debut|timesince }}</b> (depuis {{ incident.debut|date:"H:i" }})<br>
-       Min : <b>{{ incident.temperature_min }} °C</b> / Max : <b>{{ incident.temperature_max }} °C</b></p>
-    <p>
-      <label class="ack"><input type="checkbox" disabled {% if incident.ack1 %}checked{% endif %} style="width:auto"> ACK1 Tech</label>
-      <label class="ack"><input type="checkbox" disabled {% if incident.ack2 %}checked{% endif %} style="width:auto"> ACK2 Manager</label>
-      <label class="ack"><input type="checkbox" disabled {% if incident.ack3 %}checked{% endif %} style="width:auto"> ACK3 CEO</label>
-    </p>
-    <b>Commentaires</b>
+    <h3>Gestion incident <span class="badge rouge-bg" style="margin-left:auto; text-transform:none; letter-spacing:0">Incident {{ incident.id }} en cours</span></h3>
+    <div class="infos-incident">
+      <div><small>Âge</small><b>{{ incident.debut|timesince }}</b><br><small>depuis {{ incident.debut|date:"H:i" }}</small></div>
+      <div><small>Minimum</small><b>{{ incident.temperature_min }} °C</b></div>
+      <div><small>Maximum</small><b style="color:var(--rouge)">{{ incident.temperature_max }} °C</b></div>
+    </div>
+    <div class="acks">
+      <label class="ack {% if incident.ack1 %}fait{% endif %}"><input type="checkbox" disabled {% if incident.ack1 %}checked{% endif %}> ACK1 Tech</label>
+      <label class="ack {% if incident.ack2 %}fait{% endif %}"><input type="checkbox" disabled {% if incident.ack2 %}checked{% endif %}> ACK2 Manager</label>
+      <label class="ack {% if incident.ack3 %}fait{% endif %}"><input type="checkbox" disabled {% if incident.ack3 %}checked{% endif %}> ACK3 CEO</label>
+    </div>
+    <b style="font-size:13.5px">Commentaires</b>
     {% for c in commentaires %}
       <div class="commentaire"><b>{{ c.role }}</b> : {{ c.message }}</div>
     {% empty %}
-      <div class="commentaire">Aucun commentaire</div>
+      <div class="commentaire" style="color:var(--gris)">Aucun commentaire</div>
     {% endfor %}
-    <p><a href="{% url 'incidents' %}">Acquitter l'incident →</a></p>
+    <p style="margin:16px 0 0"><a class="bouton btn-rouge" href="{% url 'incidents' %}">Acquitter l'incident →</a></p>
   </div>
   {% else %}
   <div class="carte bord-vert">
     <h3>Gestion incident</h3>
-    <p><span class="badge vert-bg">Aucun incident en cours</span></p>
-    <p class="age">La température est dans la plage normale.</p>
+    <div class="calme">
+      <div class="icone"><svg class="ico" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg></div>
+      <span class="badge vert-bg">Aucun incident en cours</span>
+      <p class="age" style="margin:0">La température est dans la plage normale.</p>
+    </div>
   </div>
   {% endif %}
 </div>
@@ -73,14 +153,17 @@
 <!-- Graphe température / temps + tableau des mesures -->
 <div class="grille" style="grid-template-columns: 2fr 1fr; margin-top: 20px;">
   <div class="carte">
-    <h3>Température en fonction du temps</h3>
-    <canvas id="graphe"></canvas>
+    <h3>Température en fonction du temps
+      <span class="badge vert-bg" style="margin-left:auto; text-transform:none; letter-spacing:0; font-weight:500">Zone 2–8 °C</span>
+    </h3>
+    <div class="zone-graphe"><canvas id="graphe"></canvas></div>
   </div>
   <div class="carte">
     <h3>Dernières mesures</h3>
+    <div class="defile-mesures">
     <table>
       <thead><tr><th>Date</th><th>Temp</th><th>Hum</th></tr></thead>
-      <tbody id="tableau-mesures">
+      <tbody id="tableau-mesures" class="nombre">
       {% for m in mesures %}
         <tr>
           <td>{{ m.date|date:"d/m H:i" }}</td>
@@ -92,6 +175,7 @@
       {% endfor %}
       </tbody>
     </table>
+    </div>
   </div>
 </div>
 
@@ -100,6 +184,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
   // ---- Graphe initial (données envoyées par Django) ----
+  styleGraphes();
   const donnees = JSON.parse(document.getElementById("donnees").textContent);
   const graphe = new Chart(document.getElementById("graphe"), {
     type: "line",
@@ -108,26 +193,68 @@
       datasets: [{
         label: "Température (°C)",
         data: donnees.map(d => d.temp),
-        borderColor: "#0b5cad",
-        backgroundColor: "rgba(11, 92, 173, 0.1)",
-        fill: true,
-        tension: 0.3
+        borderColor: "#2563eb",
+        pointBorderColor: "#2563eb",
+        backgroundColor: ctx => degradeGraphe(ctx, "#2563eb"),
+        fill: true
       }]
-    }
+    },
+    options: optionsGraphe(donnees.length),
+    plugins: [bandeNormale(2, 8)]
   });
 
   // Incident affiché au chargement de la page ("" si aucun)
   const incidentPage = JSON.parse(document.getElementById("incident-page").textContent) || null;
 
-  // Texte et couleur du badge selon l'état renvoyé par /live/
+  // Texte et style du badge selon l'état renvoyé par /live/
   const ETATS = {
-    connecte: ["Connecté (réception récente)", "var(--vert)"],
-    ancienne: ["Données anciennes", "var(--orange)"],
-    aucune:   ["Aucune donnée reçue", "var(--rouge)"]
+    connecte: ["Connecté", "vert-bg"],
+    ancienne: ["Données anciennes", "orange-bg"],
+    aucune:   ["Aucune donnée", "rouge-bg"]
   };
 
   function afficher(v) {
     return v === null ? "null" : v;
+  }
+
+  // Jauges et statut des cartes température / humidité
+  function majCartes(temp, hum) {
+    const normale = temp !== null && temp >= 2 && temp <= 8;
+    const carte = document.getElementById("carte-temp");
+    carte.classList.toggle("bord-vert", normale);
+    carte.classList.toggle("bord-rouge", !normale);
+    const statut = document.getElementById("statut-temp");
+    if (temp === null || temp === undefined) {
+      statut.textContent = "Pas de mesure"; statut.className = "badge gris-bg";
+    } else {
+      statut.textContent = normale ? "Dans la plage normale" : "Hors plage";
+      statut.className = "badge " + (normale ? "vert-bg" : "rouge-bg");
+      const pos = Math.min(100, Math.max(0, (temp + 2) / 16 * 100));
+      document.getElementById("curseur-temp").style.left = pos + "%";
+    }
+    if (hum !== null && hum !== undefined) {
+      document.getElementById("jauge-hum").style.width = Math.min(100, Math.max(0, hum)) + "%";
+    }
+  }
+  majCartes(
+    {% if derniere_temp %}{{ derniere_temp.temperature|stringformat:"f" }}{% else %}null{% endif %},
+    {% if derniere_hum %}{{ derniere_hum.humidity|stringformat:"f" }}{% else %}null{% endif %}
+  );
+
+  // Âge lisible : "Âge : 8 s", "Âge : 3 min", "Âge : 2 h 05", "Âge : 3 j"
+  function texteAge(s) {
+    if (s === null || s === undefined) return "--";
+    if (s < 60) return "Âge : " + s + " s";
+    if (s < 3600) return "Âge : " + Math.floor(s / 60) + " min";
+    if (s < 86400) return "Âge : " + Math.floor(s / 3600) + " h " + String(Math.floor(s % 3600 / 60)).padStart(2, "0");
+    return "Âge : " + Math.floor(s / 86400) + " j";
+  }
+  function majAge(id, secondes, heure) {
+    const el = document.getElementById(id);
+    el.lastElementChild.textContent = texteAge(secondes);
+    el.title = heure ? "Mesure du " + heure : "";
+    // Orange si la mesure date de plus d'une minute
+    el.classList.toggle("vieille", secondes !== null && secondes > 60);
   }
 
   // ---- Actualisation automatique toutes les 3 secondes ----
@@ -140,7 +267,7 @@
     } catch (e) {
       const badge = document.getElementById("etat-esp");
       badge.textContent = "Serveur injoignable";
-      badge.style.background = "var(--rouge)";
+      badge.className = "badge rouge-bg";
       return;
     }
 
@@ -153,7 +280,7 @@
     // Badge de connexion
     const badge = document.getElementById("etat-esp");
     badge.textContent = ETATS[d.etat][0];
-    badge.style.background = ETATS[d.etat][1];
+    badge.className = "badge " + ETATS[d.etat][1];
     document.getElementById("aide-esp").style.display = d.etat === "connecte" ? "none" : "block";
     document.getElementById("heure-reception").textContent =
       d.derniere_reception ? d.derniere_reception + " (il y a " + d.age_secondes + " s)" : "--";
@@ -161,8 +288,9 @@
     // Cartes température et humidité
     document.getElementById("valeur-temp").textContent = d.temperature ?? "--";
     document.getElementById("valeur-hum").textContent = d.humidity ?? "--";
-    const normale = d.temperature !== null && d.temperature >= 2 && d.temperature <= 8;
-    document.getElementById("carte-temp").className = "carte " + (normale ? "bord-vert" : "bord-rouge");
+    majCartes(d.temperature ?? null, d.humidity ?? null);
+    majAge("age-temp", d.age_temp ?? null, d.heure_temp);
+    majAge("age-hum", d.age_hum ?? null, d.heure_hum);
 
     // Tableau des dernières mesures
     const lignes = d.mesures.map(m =>

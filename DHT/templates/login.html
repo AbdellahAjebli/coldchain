@@ -2,22 +2,99 @@
 {% block titre %}Connexion{% endblock %}
 {% block head %}
 <style>
-  body { background: linear-gradient(135deg, #0a2540, #0b5cad); min-height: 100vh; }
-  .boite { max-width: 380px; margin: 90px auto; }
-  .boite h1 { text-align: center; }
-  .boite p { margin: 0 0 14px; }
-  .boite label { display: block; font-size: 14px; color: #6b7c93; margin-bottom: 4px; }
-  .boite button { width: 100%; padding: 12px; font-size: 16px; }
-  .errorlist { color: #e5484d; list-style: none; padding: 0; }
+  body { background: #0b1220; }
+  main { max-width: none; padding: 0; }
+  .ecran { min-height: 100vh; display: grid; grid-template-columns: 1.1fr 1fr; }
+  .vitrine {
+    position: relative; overflow: hidden; color: white; padding: 56px 64px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    background: radial-gradient(80% 60% at 10% 10%, rgba(37, 99, 235, .55), transparent 60%),
+                radial-gradient(70% 60% at 90% 90%, rgba(6, 182, 212, .45), transparent 60%),
+                #0b1220;
+  }
+  .vitrine::after {  /* grille discrète */
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background-image: linear-gradient(rgba(255,255,255,.04) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,.04) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: radial-gradient(70% 70% at 50% 50%, black, transparent);
+  }
+  .vitrine > * { position: relative; z-index: 1; }
+  .vitrine .logo { padding: 0; font-size: 22px; }
+  .accroche h2 { font-size: 44px; line-height: 1.08; letter-spacing: -1.5px; margin: 0 0 16px; font-weight: 800; max-width: 520px; }
+  .accroche h2 span { background: linear-gradient(90deg, #7dd3fc, #67e8f9); -webkit-background-clip: text;
+                      background-clip: text; color: transparent; }
+  .accroche p { color: #94a3b8; font-size: 16px; max-width: 460px; margin: 0; }
+  .atouts { display: flex; flex-wrap: wrap; gap: 10px; }
+  .atouts div { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
+                background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); font-size: 13.5px; color: #e2e8f0; }
+  .atouts svg { stroke: #67e8f9; width: 16px; height: 16px; }
+  .apercu { display: flex; gap: 14px; }
+  .apercu div { flex: 1; max-width: 190px; padding: 16px 18px; border-radius: 16px;
+                background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(8px); }
+  .apercu small { color: #94a3b8; font-size: 12px; text-transform: uppercase; letter-spacing: .8px; }
+  .apercu b { display: block; font-size: 26px; letter-spacing: -.6px; }
+
+  .panneau { background: var(--fond); display: grid; place-items: center; padding: 40px 24px; }
+  .boite { width: 100%; max-width: 400px; }
+  .boite h1 { font-size: 30px; }
+  .boite .sous-titre { margin-bottom: 28px; }
+  .boite p { margin: 0 0 16px; }
+  .boite label { display: block; margin-bottom: 6px; }
+  .boite input { padding: 12px 14px; }
+  .boite button { width: 100%; padding: 13px; font-size: 15px; margin-top: 6px; }
+  .errorlist { list-style: none; padding: 12px 14px; margin: 0 0 18px; color: #b91c1c; background: #fef2f2;
+               border: 1px solid #fecaca; border-radius: 12px; font-size: 14px; font-weight: 500; }
+  .pied { margin-top: 28px; text-align: center; color: var(--gris-clair); font-size: 13px; }
+  @media (max-width: 900px) {
+    .ecran { grid-template-columns: 1fr; }
+    .vitrine { padding: 32px 24px; gap: 28px; }
+    .accroche h2 { font-size: 32px; }
+    .apercu { display: none; }
+  }
 </style>
 {% endblock %}
 {% block contenu %}
-<div class="carte boite">
-  <h1>❄ Connexion Cold Chain</h1>
-  <form method="post">
-    {% csrf_token %}
-    {{ form.as_p }}
-    <button type="submit">Connexion</button>
-  </form>
+<div class="ecran">
+  <section class="vitrine">
+    <div class="logo">
+      <div class="logo-icone">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M2 12h20"/><path d="M12 2v20"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/></svg>
+      </div>
+      <div>Cold<span>Chain</span></div>
+    </div>
+    <div class="accroche">
+      <h2>La chaîne du froid, <span>sous contrôle</span> en temps réel.</h2>
+      <p>Surveillez la température de vos réfrigérateurs, soyez alerté dès qu'elle sort de la plage 2 à 8 °C et suivez chaque incident jusqu'à sa clôture.</p>
+    </div>
+    <div>
+      <div class="apercu" style="margin-bottom: 22px">
+        <div><small>Surveillance</small><b>24 h / 24</b></div>
+        <div><small>Plage normale</small><b>2–8 °C</b></div>
+        <div><small>Acquittements</small><b>3 niveaux</b></div>
+      </div>
+      <div class="atouts">
+        <div><svg class="ico" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Mesures en direct</div>
+        <div><svg class="ico" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>Alertes automatiques</div>
+        <div><svg class="ico" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg>Acquittements par rôle</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panneau">
+    <div class="boite">
+      <h1>Bon retour 👋</h1>
+      <p class="sous-titre">Connectez-vous pour accéder au tableau de bord.</p>
+      <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit">
+          Connexion
+          <svg class="ico" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </button>
+      </form>
+      <div class="pied">Surveillance IoT · ESP8266 + DHT11</div>
+    </div>
+  </section>
 </div>
 {% endblock %}
