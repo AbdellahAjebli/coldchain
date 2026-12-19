@@ -161,3 +161,7 @@ CALLMEBOT_WHATSAPP_APIKEY = os.getenv("CALLMEBOT_WHATSAPP_APIKEY", "")
 CALLMEBOT_WHATSAPP_URL = "https://api.callmebot.com/whatsapp.php"
 # Bot Telegram officiel : token et chat_id saisis pour chaque opérateur dans l'admin
 TELEGRAM_API_URL = "https://api.telegram.org"
+# Notification ntfy (appli gratuite) : le téléphone vibre comme une alarme.
+# Sujet = celui auquel vous êtes abonné dans l'appli ntfy. Vide = désactivé.
+NTFY_TOPIC = os.getenv("NTFY_TOPIC", "coldchain")
+NTFY_URL = os.getenv("NTFY_URL", "https://ntfy.sh")

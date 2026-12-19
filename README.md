@@ -97,10 +97,11 @@ Limites : exercice local, un seul réfrigérateur, un compte par rôle, pas de c
 Quand un **nouvel incident** est créé (température hors de 2 à 8 °C), le serveur
 prévient les opérateurs gratuitement :
 
-1. un **message de votre propre bot Telegram** (API officielle de Telegram : gratuite, sans limite,
+1. une **notification ntfy en priorité maximale** : le téléphone vibre longtemps et sonne, comme une alarme ;
+2. un **message de votre propre bot Telegram** (API officielle de Telegram : gratuite, sans limite,
    toujours disponible) à chaque opérateur qui a renseigné son token et son chat_id ;
-2. un **appel vocal Telegram** CallMeBot : une voix lit « Alerte chaîne du froid. Incident numéro X… » ;
-3. si l'appel échoue (par ex. `Error: FLOOD`, trop d'appels sur le service gratuit, ou panne réseau),
+3. un **appel vocal Telegram** CallMeBot : une voix lit « Alerte chaîne du froid. Incident numéro X… » ;
+4. si l'appel échoue (par ex. `Error: FLOOD`, trop d'appels sur le service gratuit, ou panne réseau),
    un **message WhatsApp** est envoyé en secours.
 
 > CallMeBot ne propose **pas d'appel WhatsApp gratuit**, seulement des messages texte WhatsApp.
@@ -111,6 +112,20 @@ prévient les opérateurs gratuitement :
 - Si CallMeBot est plein (« The bot is currently full ») ou en panne, le bot Telegram marche quand même.
 - Si Internet est coupé, la mesure est quand même enregistrée.
 - Code : `DHT/appel.py`, appelé dans `DHT/services.py`.
+
+### Activer la notification ntfy (vibre comme une alarme)
+
+1. Installer l'appli **ntfy** (Play Store ou App Store), puis **+** → s'abonner au sujet `coldchain`
+   (serveur `ntfy.sh`).
+2. Dans `.env` : `NTFY_TOPIC=coldchain` (c'est la valeur par défaut). Le sujet doit être le même
+   que dans l'appli.
+3. Pour que ça sonne fort : dans l'appli, ouvrir le sujet → Paramètres → Notifications, et choisir un
+   son et une vibration pour la **priorité maximale (5)**. Autoriser ntfy à ignorer « Ne pas déranger »
+   et désactiver l'optimisation de batterie pour ntfy (Android).
+4. Tester : `curl -H "Priority: urgent" -d "Test" ntfy.sh/coldchain` → le téléphone vibre.
+
+> Sur ntfy.sh, un sujet est public : toute personne qui connaît le nom peut lire ou envoyer.
+> Pour plus de sécurité, choisir un nom difficile à deviner (ex. `coldchain-abdel-7x9k`).
 
 ### Activer le message du bot Telegram (recommandé, toujours disponible)
 

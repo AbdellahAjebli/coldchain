@@ -1,6 +1,9 @@
 """Bonus : alerte téléphonique automatique quand un incident est créé.
 
-Service utilisé : CallMeBot (gratuit, usage personnel).
+0. Notification ntfy (https://ntfy.sh, appli gratuite, sans compte) en priorité MAX :
+   le téléphone vibre longtemps et sonne, même écran verrouillé.
+       POST https://ntfy.sh/<sujet>   (le corps = le message)
+Ensuite, avec CallMeBot (gratuit, usage personnel) :
 1. On essaie d'abord un APPEL vocal Telegram (une voix lit le message) :
        http://api.callmebot.com/start.php?user=@pseudo&text=...&lang=fr-FR-Standard-A
 2. En plus, chaque opérateur qui a renseigné son token et son chat_id Telegram
@@ -17,7 +20,7 @@ Une erreur réseau n'empêche jamais l'API d'enregistrer la mesure.
 import logging
 import threading
 from urllib.parse import urlencode
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from django.conf import settings
 
@@ -35,7 +38,7 @@ def texte_alerte(incident):
 
 
 def requete(url):
-    """Envoie la requête GET et renvoie le texte de la réponse."""
+    """Envoie la requête (GET, ou POST pour ntfy) et renvoie le texte de la réponse."""
     with urlopen(url, timeout=settings.CALLMEBOT_TIMEOUT) as reponse:
         return reponse.read().decode("utf-8", errors="replace")
 
@@ -81,6 +84,29 @@ def message_whatsapp(incident):
         return False
 
 
+def notification_ntfy(incident):
+    """Notification ntfy en priorité maximale. Renvoie True si elle est partie."""
+    if not settings.NTFY_TOPIC:
+        return False
+    req = Request(
+        f"{settings.NTFY_URL}/{settings.NTFY_TOPIC}",
+        data=texte_alerte(incident).encode("utf-8"),
+        headers={
+            "Title": "Alerte chaine du froid",   # sans accent : en-tête HTTP
+            "Priority": "urgent",                # = 5 : longue vibration + son
+            "Tags": "rotating_light,thermometer",
+        },
+        method="POST",
+    )
+    try:
+        requete(req)
+        logger.info("Notification ntfy envoyée")
+        return True
+    except Exception as erreur:
+        logger.warning("Notification ntfy impossible : %s", erreur)
+        return False
+
+
 def messages_bot_telegram(incident):
     """Message du bot Telegram de chaque opérateur configuré. Renvoie le nombre envoyé."""
     envoyes = 0
@@ -97,7 +123,8 @@ def messages_bot_telegram(incident):
 
 
 def alerter(incident):
-    """Message bot Telegram + appel CallMeBot, puis WhatsApp si l'appel n'a pas marché."""
+    """ntfy + bot Telegram + appel CallMeBot, puis WhatsApp si l'appel n'a pas marché."""
+    notification_ntfy(incident)
     messages_bot_telegram(incident)
     if not appeler(incident):
         message_whatsapp(incident)

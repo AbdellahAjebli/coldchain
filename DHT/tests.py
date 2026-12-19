@@ -6,7 +6,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from .appel import alerter
+from .appel import alerter, notification_ntfy
 from .models import Incident, Operateur
 
 
@@ -115,7 +115,7 @@ FLOOD = "Autorization OK\nError: FLOOD - Too many users making calls at this tim
 
 
 @override_settings(CALLMEBOT_USER="@test_user", CALLMEBOT_WHATSAPP_PHONE="+212600000000",
-                   CALLMEBOT_WHATSAPP_APIKEY="123456")
+                   CALLMEBOT_WHATSAPP_APIKEY="123456", NTFY_TOPIC="")
 class AlerteTelephoniqueTests(TestCase):
     """Bonus : alerte CallMeBot. Le réseau est simulé (mock), aucun vrai appel."""
 
@@ -184,6 +184,21 @@ class AlerteTelephoniqueTests(TestCase):
         self.assertEqual(bot.path, "/bot111:ABC/sendMessage")
         self.assertEqual(parse_qs(bot.query)["chat_id"], ["42"])
         self.assertEqual(appel.path, "/start.php")
+
+    @override_settings(NTFY_TOPIC="coldchain")
+    @patch("DHT.appel.urlopen", return_value=reponse(SUCCES))
+    def test_notification_ntfy_priorite_max(self, urlopen):
+        alerter(self.incident)
+        req = urlopen.call_args_list[0].args[0]     # ntfy part en premier
+        self.assertEqual(req.full_url, "https://ntfy.sh/coldchain")
+        self.assertEqual(req.get_method(), "POST")
+        self.assertEqual(req.get_header("Priority"), "urgent")
+        self.assertIn("Incident numéro", req.data.decode())
+
+    @override_settings(NTFY_TOPIC="coldchain")
+    @patch("DHT.appel.urlopen", side_effect=OSError("réseau coupé"))
+    def test_ntfy_en_panne_pas_d_erreur(self, urlopen):
+        self.assertFalse(notification_ntfy(self.incident))
 
     @override_settings(CALLMEBOT_USER="", CALLMEBOT_WHATSAPP_PHONE="", CALLMEBOT_WHATSAPP_APIKEY="")
     @patch("DHT.appel.urlopen")
