@@ -167,3 +167,12 @@ TELEGRAM_API_URL = "https://api.telegram.org"
 # Sujet = celui auquel vous êtes abonné dans l'appli ntfy. Vide = désactivé.
 NTFY_TOPIC = os.getenv("NTFY_TOPIC", "coldchain")
 NTFY_URL = os.getenv("NTFY_URL", "https://ntfy.sh")
+
+# Affiche dans le terminal (runserver et mqtt_subscriber) les messages de l'appli DHT :
+# nouvel incident, alarme envoyée, incident déjà ouvert, erreurs d'envoi...
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {"DHT": {"handlers": ["console"], "level": "INFO"}},
+}

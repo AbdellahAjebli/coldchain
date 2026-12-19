@@ -100,7 +100,7 @@ def notification_ntfy(incident):
     )
     try:
         requete(req)
-        logger.info("Notification ntfy envoyée")
+        logger.info("Notification ntfy envoyée sur %s/%s", settings.NTFY_URL, settings.NTFY_TOPIC)
         return True
     except Exception as erreur:
         logger.warning("Notification ntfy impossible : %s", erreur)
