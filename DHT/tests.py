@@ -10,9 +10,12 @@ from .appel import alerter
 from .models import Incident, Operateur
 
 
-@override_settings(CALLMEBOT_USER="", CALLMEBOT_WHATSAPP_PHONE="")  # jamais de vraie alerte en test
 class ColdChainTests(TestCase):
     def setUp(self):
+        # jamais de vraie alerte pendant ces tests
+        p = patch("DHT.services.lancer_appel")
+        p.start()
+        self.addCleanup(p.stop)
         # Trois comptes, un par rôle (+ un compte sans profil)
         for nom, role in [("tech", "TECH"), ("manager", "MANAGER"), ("ceo", "CEO")]:
             u = User.objects.create_user(nom, password="motdepasse123", first_name=nom.title())
@@ -167,6 +170,20 @@ class AlerteTelephoniqueTests(TestCase):
         self.assertEqual(r.status_code, 201)
         self.assertEqual(Incident.objects.filter(en_cours=True).count(), 1)
         self.assertEqual(urlopen.call_count, 2)   # appel raté puis WhatsApp raté, sans erreur
+
+    @patch("DHT.appel.urlopen", return_value=reponse(SUCCES))
+    def test_message_bot_telegram_aux_operateurs(self, urlopen):
+        u = User.objects.create_user("tech", password="motdepasse123")
+        Operateur.objects.create(user=u, role="TECH", telephone="0600000000",
+                                 token_telegram="111:ABC", chat_id_telegram="42")
+        u2 = User.objects.create_user("ceo", password="motdepasse123")
+        Operateur.objects.create(user=u2, role="CEO", telephone="0600000001")  # pas de bot
+        alerter(self.incident)
+        bot, appel = self.urls(urlopen)    # 1 message bot (seul le tech a un bot) + l'appel
+        self.assertEqual(bot.netloc, "api.telegram.org")
+        self.assertEqual(bot.path, "/bot111:ABC/sendMessage")
+        self.assertEqual(parse_qs(bot.query)["chat_id"], ["42"])
+        self.assertEqual(appel.path, "/start.php")
 
     @override_settings(CALLMEBOT_USER="", CALLMEBOT_WHATSAPP_PHONE="", CALLMEBOT_WHATSAPP_APIKEY="")
     @patch("DHT.appel.urlopen")

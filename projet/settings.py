@@ -159,3 +159,5 @@ CALLMEBOT_TIMEOUT = 30  # secondes
 CALLMEBOT_WHATSAPP_PHONE = os.getenv("CALLMEBOT_WHATSAPP_PHONE", "")
 CALLMEBOT_WHATSAPP_APIKEY = os.getenv("CALLMEBOT_WHATSAPP_APIKEY", "")
 CALLMEBOT_WHATSAPP_URL = "https://api.callmebot.com/whatsapp.php"
+# Bot Telegram officiel : token et chat_id saisis pour chaque opérateur dans l'admin
+TELEGRAM_API_URL = "https://api.telegram.org"

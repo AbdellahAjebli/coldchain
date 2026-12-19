@@ -95,10 +95,12 @@ Limites : exercice local, un seul réfrigérateur, un compte par rôle, pas de c
 ## Bonus — alerte téléphonique automatique (gratuit)
 
 Quand un **nouvel incident** est créé (température hors de 2 à 8 °C), le serveur
-prévient l'opérateur grâce au service gratuit [CallMeBot](https://www.callmebot.com/) :
+prévient les opérateurs gratuitement :
 
-1. d'abord un **appel vocal Telegram** : une voix lit « Alerte chaîne du froid. Incident numéro X… » ;
-2. si l'appel échoue (par ex. `Error: FLOOD`, trop d'appels sur le service gratuit, ou panne réseau),
+1. un **message de votre propre bot Telegram** (API officielle de Telegram : gratuite, sans limite,
+   toujours disponible) à chaque opérateur qui a renseigné son token et son chat_id ;
+2. un **appel vocal Telegram** CallMeBot : une voix lit « Alerte chaîne du froid. Incident numéro X… » ;
+3. si l'appel échoue (par ex. `Error: FLOOD`, trop d'appels sur le service gratuit, ou panne réseau),
    un **message WhatsApp** est envoyé en secours.
 
 > CallMeBot ne propose **pas d'appel WhatsApp gratuit**, seulement des messages texte WhatsApp.
@@ -106,10 +108,24 @@ prévient l'opérateur grâce au service gratuit [CallMeBot](https://www.callmeb
 
 - Une seule alerte par incident (pas à chaque mesure).
 - L'alerte part en arrière-plan : l'API répond tout de suite.
-- Si Internet ou CallMeBot est en panne, la mesure est quand même enregistrée.
+- Si CallMeBot est plein (« The bot is currently full ») ou en panne, le bot Telegram marche quand même.
+- Si Internet est coupé, la mesure est quand même enregistrée.
 - Code : `DHT/appel.py`, appelé dans `DHT/services.py`.
 
-### Activer l'appel Telegram
+### Activer le message du bot Telegram (recommandé, toujours disponible)
+
+1. Dans Telegram, ouvrir **@BotFather**, envoyer `/newbot`, choisir un nom puis un identifiant
+   qui finit par `bot` (ex. `coldchain_alerte_bot`). BotFather donne un **token**
+   du type `123456789:AAH...` : c'est le mot de passe du bot, ne le mettez pas sur GitHub.
+2. Ouvrir votre nouveau bot et lui envoyer `/start` (sinon il n'a pas le droit de vous écrire).
+3. Trouver votre **chat_id** : ouvrir dans le navigateur
+   `https://api.telegram.org/botVOTRE_TOKEN/getUpdates` et lire le nombre après `"chat":{"id":`.
+4. Tester : `https://api.telegram.org/botVOTRE_TOKEN/sendMessage?chat_id=VOTRE_CHAT_ID&text=Bonjour`
+   → le message arrive sur le téléphone.
+5. Dans l'admin Django (`/admin/` → Operateurs), ouvrir l'opérateur et remplir
+   **Token telegram** et **Chat id telegram**. Chaque opérateur peut avoir son propre bot.
+
+### Activer l'appel Telegram (CallMeBot)
 
 1. Dans Telegram, se choisir un **nom d'utilisateur** (Paramètres → Modifier le profil), ex. `@monpseudo`.
 2. Ouvrir **@CallMeBot_txtbot** et envoyer `/start` (ou https://api2.callmebot.com/txt/login.php).

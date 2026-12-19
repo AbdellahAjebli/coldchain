@@ -3,7 +3,10 @@
 Service utilisé : CallMeBot (gratuit, usage personnel).
 1. On essaie d'abord un APPEL vocal Telegram (une voix lit le message) :
        http://api.callmebot.com/start.php?user=@pseudo&text=...&lang=fr-FR-Standard-A
-2. Si l'appel échoue (ex. erreur FLOOD = trop d'appels en ce moment, ou réseau),
+2. En plus, chaque opérateur qui a renseigné son token et son chat_id Telegram
+   (modèle Operateur, dans l'admin) reçoit un MESSAGE de son bot Telegram.
+   C'est l'API officielle de Telegram : gratuite, sans limite et très fiable.
+3. Si l'appel échoue (ex. erreur FLOOD = trop d'appels en ce moment, ou réseau),
    on envoie en secours un MESSAGE WhatsApp :
        https://api.callmebot.com/whatsapp.php?phone=+212...&text=...&apikey=...
    (CallMeBot ne propose pas d'appel WhatsApp gratuit, seulement des messages.)
@@ -17,6 +20,8 @@ from urllib.parse import urlencode
 from urllib.request import urlopen
 
 from django.conf import settings
+
+from .models import Operateur
 
 logger = logging.getLogger(__name__)
 
@@ -76,8 +81,24 @@ def message_whatsapp(incident):
         return False
 
 
+def messages_bot_telegram(incident):
+    """Message du bot Telegram de chaque opérateur configuré. Renvoie le nombre envoyé."""
+    envoyes = 0
+    operateurs = Operateur.objects.exclude(token_telegram="").exclude(chat_id_telegram="")
+    for op in operateurs:
+        params = {"chat_id": op.chat_id_telegram, "text": "🚨 " + texte_alerte(incident)}
+        url = f"{settings.TELEGRAM_API_URL}/bot{op.token_telegram}/sendMessage?{urlencode(params)}"
+        try:
+            requete(url)
+            envoyes += 1
+        except Exception as erreur:  # on n'écrit pas l'URL : elle contient le token
+            logger.warning("Message Telegram à %s impossible : %s", op, erreur)
+    return envoyes
+
+
 def alerter(incident):
-    """Appel Telegram d'abord, puis WhatsApp si l'appel n'a pas marché."""
+    """Message bot Telegram + appel CallMeBot, puis WhatsApp si l'appel n'a pas marché."""
+    messages_bot_telegram(incident)
     if not appeler(incident):
         message_whatsapp(incident)
 
