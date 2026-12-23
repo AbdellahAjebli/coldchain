@@ -174,5 +174,10 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "loggers": {"DHT": {"handlers": ["console"], "level": "INFO"}},
+    "loggers": {
+        "DHT": {"handlers": ["console"], "level": "INFO"},
+        # Avec DEBUG=False (Docker, Azure), Django n'affiche pas la cause d'une erreur 500.
+        # Ce logger écrit la trace complète dans les logs : docker compose logs web
+        "django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False},
+    },
 }
